@@ -710,3 +710,51 @@ body {
     align-items: start;
   }
 }
+
+/* «بدء المعاينة» on the establishments page */
+.est-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 10px;
+  background: #006B9F;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 107, 159, 0.25);
+}
+.est-start:hover:not(:disabled) { background: #004F76; }
+.est-start:disabled { opacity: 0.6; cursor: wait; }
+.est-start-full {
+  width: 100%;
+  min-height: 42px;
+  margin-top: 4px;
+  font-size: 14px;
+  border-radius: 12px;
+}
+.est-start-compact {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+/* table: the action column stays visible on the left edge while scrolling sideways */
+.est-table .c-act {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: center;
+  white-space: nowrap;
+  padding: 4px 6px;
+  box-shadow: 1px 0 0 #C9D6E2;
+}
+.est-table thead .c-act { z-index: 4; }
+.est-table tbody tr:nth-child(odd) td.c-act { background: #fff; }
+@media (max-width: 420px) {
+  .est-row .est-start-compact span { display: none; } /* icon only in the compact list on small phones */
+  .est-row .est-start-compact { padding: 0 8px; }
+}

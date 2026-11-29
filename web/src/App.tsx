@@ -309,6 +309,20 @@ export default function App() {
     }
   };
 
+  // «بدء المعاينة» from the establishments page: open the normal inspection form for that plan row,
+  // and come back to the establishments page when the form closes
+  const returnAfterInspect = useRef('');
+  useEffect(() => {
+    const onStart = (e: Event) => {
+      const { facility, returnTo } = (e as CustomEvent<{ facility: Facility; returnTo?: string }>).detail;
+      returnAfterInspect.current = returnTo || '';
+      setActiveFacility(null);
+      setInspectingFacility(facility);
+    };
+    window.addEventListener('app:start-inspection', onStart);
+    return () => window.removeEventListener('app:start-inspection', onStart);
+  }, []);
+
   // ─── keep the address bar and the open sheet / form in step ───────────────────
   const prevOpen = useRef<{ active?: string; inspect?: string }>({});
   // state → URL: opening a facility or the inspection form gets its own address; closing goes back to the tab
@@ -320,8 +334,11 @@ export default function App() {
     prevOpen.current = { active, inspect };
     if (inspect && inspect !== prev.inspect) navigate(routePath({ tab, view: 'inspect', facilityId: inspect }), { replace: !!prev.active });
     else if (active && active !== prev.active) navigate(routePath({ tab, view: 'facility', facilityId: active }));
-    else if (!active && !inspect && (prev.active || prev.inspect) && (route.view === 'facility' || route.view === 'inspect'))
-      navigate(routePath({ tab }), { replace: true });
+    else if (!active && !inspect && (prev.active || prev.inspect) && (route.view === 'facility' || route.view === 'inspect')) {
+      const back = prev.inspect ? returnAfterInspect.current : '';
+      returnAfterInspect.current = '';
+      navigate(back || routePath({ tab }), { replace: true });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFacility?.id, inspectingFacility?.id]);
 

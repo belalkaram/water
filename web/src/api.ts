@@ -223,6 +223,10 @@ export const api = {
   getEstablishments: (code: string): Promise<{ establishments: Establishment[] }> =>
     request('/api/establishments', { method: 'GET' }, code),
 
+  /** Put the establishment in the current month's plan (or reuse its row there) to inspect it now */
+  startVisit: (code: string): Promise<{ facility: Facility; created: boolean; plan: { id: string; month_label: string } }> =>
+    request(`/api/establishments/${encodeURIComponent(code)}/visit`, { method: 'POST' }),
+
   /** Download link: the whole establishments registry as a styled Excel sheet */
   establishmentsExportUrl: () => {
     const base = getServerUrl();

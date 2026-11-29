@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api } from '../api';
+import { api, isNetworkError } from '../api';
+import { cachedFacilities, cachedPlans, overlayPending } from '../offline/sync';
 import { COLORS } from '../theme';
-import type { Establishment } from '../types';
+import type { Establishment, Facility, User } from '../types';
 import { usePersistedState } from '../utils/usePersistedState';
 import { FilterBar } from './FilterBar';
 import { MapPinIcon } from './Icons';
@@ -70,6 +71,62 @@ export const EstablishmentsView: React.FC<Props> = ({ isOpen, onClose, userCode,
     const t = setTimeout(() => setToast(''), 1600);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // «بدء المعاينة»: put the establishment in this month's plan (or reuse its row) and open the normal form
+  const [starting, setStarting] = useState('');
+  const me = (): User | null => {
+    try {
+      return JSON.parse(localStorage.getItem('menoufia_user') || 'null');
+    } catch {
+      return null;
+    }
+  };
+  // no internet: use the row it already has in this month's plan saved on the phone
+  const findOffline = async (code: string): Promise<Facility | null> => {
+    const u = me();
+    if (!u) return null;
+    const local = new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 7);
+    const plan = ((await cachedPlans(u.id)) || []).find((p) => p.plan_month === local);
+    if (!plan) return null;
+    const rows = await overlayPending(u.id, plan.id, (await cachedFacilities(u.id, plan.id)) || []);
+    return rows.find((r) => r.facility_code === code) || null;
+  };
+  const startVisit = async (e: Establishment) => {
+    if (starting) return;
+    if (!e.is_active && !window.confirm(`المنشأة دي مسجلة "مغلقة"${e.status_raw ? ` (${e.status_raw})` : ''}.\nتبدأ معاينة ليها برضه؟`)) return;
+    setStarting(e.facility_code);
+    try {
+      let facility: Facility | null = null;
+      try {
+        facility = (await api.startVisit(e.facility_code)).facility;
+      } catch (err) {
+        if (!isNetworkError(err)) throw err;
+        facility = await findOffline(e.facility_code);
+        if (!facility) {
+          alert('مفيش نت، والمنشأة دي مش موجودة في خطة الشهر المحفوظة على التليفون.\nأول ما النت يرجع دوس "بدء المعاينة" تاني عشان تتضاف للخطة.');
+          return;
+        }
+      }
+      const u = me();
+      if (facility.pending_sync) {
+        alert('المنشأة دي ليها معاينة محفوظة على التليفون ولسه مستنية الرفع.');
+        return;
+      }
+      if (facility.status === 'completed') {
+        alert(`المنشأة دي اتعاينت بالفعل في خطة الشهر${facility.completed_by_name ? ` بواسطة ${facility.completed_by_name}` : ''}.`);
+        return;
+      }
+      if (facility.status === 'reserved' && facility.reserved_by_id && facility.reserved_by_id !== u?.id && u?.role !== 'admin') {
+        alert(`المنشأة محجوزة دلوقتي بواسطة ${facility.reserved_by_name || 'زميل'} — هو في الطريق ليها.`);
+        return;
+      }
+      window.dispatchEvent(new CustomEvent('app:start-inspection', { detail: { facility, returnTo: window.location.pathname } }));
+    } catch (err: any) {
+      alert('تعذر بدء المعاينة: ' + (err?.message || 'خطأ غير متوقع'));
+    } finally {
+      setStarting('');
+    }
+  };
 
   const copy = async (text: string, what: string) => {
     try {
@@ -213,11 +270,11 @@ export const EstablishmentsView: React.FC<Props> = ({ isOpen, onClose, userCode,
         ) : (
           <>
             {view === 'table' ? (
-              <EstablishmentsTable rows={filtered.slice(0, limit)} onCopy={copy} />
+              <EstablishmentsTable rows={filtered.slice(0, limit)} onCopy={copy} onStart={startVisit} starting={starting} />
             ) : (
               <div className={`est-grid est-${view}`}>
                 {filtered.slice(0, limit).map((r) => (
-                  <EstablishmentCard key={r.facility_code} e={r} view={view} onCopy={copy} />
+                  <EstablishmentCard key={r.facility_code} e={r} view={view} onCopy={copy} onStart={startVisit} starting={starting} />
                 ))}
               </div>
             )}
@@ -302,6 +359,35 @@ const Field: React.FC<{ label: string; value?: string; ltr?: boolean; onCopy: (t
     </div>
   ) : null;
 
+const StartBtn: React.FC<{ e: Establishment; onStart: (e: Establishment) => void; starting: string; variant: 'full' | 'compact' }> = ({
+  e,
+  onStart,
+  starting,
+  variant,
+}) => {
+  const busy = starting === e.facility_code;
+  return (
+    <button
+      type="button"
+      className={`est-start est-start-${variant}`}
+      disabled={!!starting}
+      onClick={(ev) => {
+        ev.stopPropagation();
+        onStart(e);
+      }}
+      title={`بدء معاينة ${e.name} الآن (تتسجل في خطة الشهر الحالي)`}
+      aria-label={`بدء معاينة ${e.name}`}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z" />
+        <path d="M16 6h2a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h2" />
+        <path d="m9 14 2 2 4-4" />
+      </svg>
+      <span>{busy ? 'جارٍ التجهيز…' : variant === 'full' ? 'بدء المعاينة' : 'معاينة'}</span>
+    </button>
+  );
+};
+
 function cardText(e: Establishment): string {
   return [
     `${e.name} (${e.facility_code})`,
@@ -319,7 +405,13 @@ function cardText(e: Establishment): string {
     .join('\n');
 }
 
-const EstablishmentCard: React.FC<{ e: Establishment; view: ViewMode; onCopy: (t: string, w: string) => void }> = ({ e, view, onCopy }) => {
+const EstablishmentCard: React.FC<{
+  e: Establishment;
+  view: ViewMode;
+  onCopy: (t: string, w: string) => void;
+  onStart: (e: Establishment) => void;
+  starting: string;
+}> = ({ e, view, onCopy, onStart, starting }) => {
   const statusPill = (
     <span
       className="text-ellipsis"
@@ -347,6 +439,7 @@ const EstablishmentCard: React.FC<{ e: Establishment; view: ViewMode; onCopy: (t
           </div>
         </div>
         {!e.is_active && statusPill}
+        <StartBtn e={e} onStart={onStart} starting={starting} variant="compact" />
         <CopyBtn text={cardText(e)} what="بيانات المنشأة" onCopy={onCopy} />
       </div>
     );
@@ -378,6 +471,7 @@ const EstablishmentCard: React.FC<{ e: Establishment; view: ViewMode; onCopy: (t
         <>
           <Field label="النشاط" value={e.activity_type} onCopy={onCopy} />
           <Field label="التليفون" value={e.phone} ltr onCopy={onCopy} />
+          <Field label="آخر زيارة" value={e.last_visit_date} ltr onCopy={onCopy} />
         </>
       ) : (
         <>
@@ -389,6 +483,7 @@ const EstablishmentCard: React.FC<{ e: Establishment; view: ViewMode; onCopy: (t
           <Field label="وحدة المعالجة" value={e.treatment_unit} onCopy={onCopy} />
         </>
       )}
+      <StartBtn e={e} onStart={onStart} starting={starting} variant="full" />
     </div>
   );
 };
@@ -408,7 +503,12 @@ const TABLE_COLUMNS: { key: string; label: string; get: (e: Establishment) => st
 ];
 
 /** Spreadsheet-like view: every column, sticky header and code/name columns, selectable cells. */
-const EstablishmentsTable: React.FC<{ rows: Establishment[]; onCopy: (t: string, w: string) => void }> = ({ rows, onCopy }) => (
+const EstablishmentsTable: React.FC<{
+  rows: Establishment[];
+  onCopy: (t: string, w: string) => void;
+  onStart: (e: Establishment) => void;
+  starting: string;
+}> = ({ rows, onCopy, onStart, starting }) => (
   <div className="est-table-wrap">
     <table className="est-table">
       <thead>
@@ -418,6 +518,7 @@ const EstablishmentsTable: React.FC<{ rows: Establishment[]; onCopy: (t: string,
             <th key={c.key} className={c.cls}>{c.label}</th>
           ))}
           <th className="c-copy" aria-label="نسخ" />
+          <th className="c-act">معاينة</th>
         </tr>
       </thead>
       <tbody>
@@ -429,6 +530,9 @@ const EstablishmentsTable: React.FC<{ rows: Establishment[]; onCopy: (t: string,
             ))}
             <td className="c-copy">
               <CopyBtn text={cardText(e)} what="بيانات المنشأة" onCopy={onCopy} size={13} />
+            </td>
+            <td className="c-act">
+              <StartBtn e={e} onStart={onStart} starting={starting} variant="compact" />
             </td>
           </tr>
         ))}

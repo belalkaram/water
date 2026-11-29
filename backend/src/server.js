@@ -9,7 +9,7 @@ const { parseExcelRows, ACTIVITY_TYPES } = require('./utils/centerParser');
 const { parsePdfBuffer } = require('./utils/pdfParser');
 const { parsePlanFile } = require('./utils/universalParser');
 const { normalizePhone } = require('./utils/phone');
-const { normalizePayload, hydrateInspection } = require('./utils/inspectionPayload');
+const { normalizePayload, hydrateInspection, todayYmd } = require('./utils/inspectionPayload');
 const C = require('./constants');
 const {
   previewMonthlyPlan, generateMonthlyPlan, carryOverUnfinished, ensureCurrentMonth, currentYm, monthLabel, ymFromLabel,
@@ -1140,6 +1140,55 @@ app.get('/api/establishments', authMiddleware, async (req, res, next) => {
   try {
     const rows = await loadEstablishments(req.user);
     res.json({ establishments: rows.map((r) => ({ ...r, is_active: Number(r.is_active) === 1 })) });
+  } catch (err) { next(err); }
+});
+
+// Start an inspection straight from «عرض المنشآت» (a place passed by, or one that needs a visit now).
+// Inspections always belong to a plan row, so the establishment is put in the CURRENT month's plan
+// (or the row it already has there is reused). From then on it is a normal plan row: the inspection
+// is recorded the usual way, updates the registry's last visit, and shows in every export.
+app.post('/api/establishments/:code/visit', authMiddleware, async (req, res, next) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const est = await queryOne('SELECT * FROM establishments WHERE facility_code = ?', [code]);
+    if (!est) return res.status(404).json({ error: 'المنشأة غير موجودة في السجل' });
+    if (!canAccessCenter(req.user, est.center)) return res.status(403).json(FORBIDDEN_CENTER);
+
+    const ym = currentYm();
+    let plan = await queryOne('SELECT * FROM plans WHERE plan_month = ?', [ym]);
+    if (!plan) {
+      try { await ensureCurrentMonth(); } catch (e) { console.error('visit: ensure month:', e.message); }
+      plan = await queryOne('SELECT * FROM plans WHERE plan_month = ?', [ym]);
+    }
+    if (!plan) return res.status(409).json({ error: `مفيش خطة للشهر الحالي (${monthLabel(ym)}) — اطلب من الأدمن ينشئها` });
+
+    const now = new Date().toISOString();
+    const out = await transaction(async ({ run: tRun, queryOne: tOne }) => {
+      // one row per code per plan, even if the button is pressed twice / by two people at once
+      await tOne('SELECT pg_advisory_xact_lock(7340022)');
+      const existing = await tOne('SELECT * FROM facilities WHERE plan_id = ? AND facility_code = ? ORDER BY serial_no LIMIT 1', [plan.id, code]);
+      if (existing) return { facility: existing, created: false };
+      const max = await tOne('SELECT COALESCE(MAX(serial_no), 0) AS m FROM facilities WHERE plan_id = ?', [plan.id]);
+      const id = uuidv4();
+      await tRun(
+        `INSERT INTO facilities (id, plan_id, serial_no, name, address, center, facility_code, target_date, plan_notes, activity_type, status, updated_at, carried_from)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available', ?, '')`,
+        [id, plan.id, Number(max.m) + 1, est.name, est.address || est.center, est.center, code, todayYmd(),
+          'معاينة مباشرة من عرض المنشآت', est.activity_type || 'أخرى', now]
+      );
+      await tRun('UPDATE plans SET total_facilities = (SELECT COUNT(*) FROM facilities WHERE plan_id = ?) WHERE id = ?', [plan.id, plan.id]);
+      return { facility: await tOne('SELECT * FROM facilities WHERE id = ?', [id]), created: true };
+    });
+
+    if (out.created) {
+      await logActivity({
+        plan_id: plan.id, facility_id: out.facility.id, facility_name: est.name, center: est.center,
+        worker_id: req.user.id, worker_name: req.user.name, action: 'visit_added',
+        summary: `${req.user.name} بدأ معاينة مباشرة لـ ${est.name} (${code}) من عرض المنشآت — اتضافت لـ ${plan.month_label}`,
+      });
+    }
+    const [facility] = await attachLastVisit([out.facility]);
+    res.status(out.created ? 201 : 200).json({ facility, created: out.created, plan: { id: plan.id, month_label: plan.month_label } });
   } catch (err) { next(err); }
 });
 
