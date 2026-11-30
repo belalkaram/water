@@ -187,4 +187,6 @@ export interface Establishment {
   status_raw: string;
   is_active: boolean;
   last_visit_date: string;
+  /** صناعي / آدمي / صناعي وآدمي (from the Excel sheet) */
+  discharge_type?: string;
 }

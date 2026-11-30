@@ -238,6 +238,7 @@ const EST_COLUMNS = [
   { key: 'center', header: 'المدينة', width: 22 },
   { key: 'address', header: 'العنوان', width: 46 },
   { key: 'activity_type', header: 'النشاط', width: 14 },
+  { key: 'discharge_type', header: 'نوع الصرف', width: 14 },
   { key: 'owner', header: 'صاحب المنشأة', width: 26 },
   { key: 'phone', header: 'التليفون', width: 18 },
   { key: 'last_visit', header: 'تاريخ آخر مرور', width: 16 },
@@ -245,7 +246,7 @@ const EST_COLUMNS = [
   { key: 'treatment_unit', header: 'وحدة المعالجة', width: 16 },
   { key: 'state', header: 'الحالة', width: 26 },
 ];
-const EST_CENTERED = ['n', 'facility_code', 'center', 'activity_type', 'phone', 'last_visit', 'water_qty', 'treatment_unit', 'state'];
+const EST_CENTERED = ['n', 'facility_code', 'center', 'activity_type', 'discharge_type', 'phone', 'last_visit', 'water_qty', 'treatment_unit', 'state'];
 
 /** Every establishment the user may see (rows already ordered), as one styled sheet. */
 async function buildEstablishmentsWorkbook(rows, scopeLabel) {
@@ -298,7 +299,7 @@ async function buildEstablishmentsWorkbook(rows, scopeLabel) {
     const isActive = Number(r.is_active) === 1;
     const row = ws.addRow({
       n: idx + 1, facility_code: r.facility_code, name: r.name, center: r.center, address: r.address || '',
-      activity_type: r.activity_type || '', owner: r.owner || '', phone: r.phone || '',
+      activity_type: r.activity_type || '', discharge_type: r.discharge_type || '', owner: r.owner || '', phone: r.phone || '',
       last_visit: formatDate(r.last_visit_date) || 'لم تُعاين', water_qty: r.water_qty || '', treatment_unit: r.treatment_unit || '',
       state: isActive ? 'نشطة' : `مغلقة${r.status_raw ? ` — ${r.status_raw}` : ''}`,
     });

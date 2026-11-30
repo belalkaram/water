@@ -1126,7 +1126,7 @@ async function loadEstablishments(user) {
   const scope = centerScope(user);
   const rows = await queryAll(
     `SELECT facility_code, name, address, center, activity_type, owner, phone, water_qty, treatment_unit,
-            status_raw, is_active, last_visit_date
+            status_raw, is_active, last_visit_date, COALESCE(discharge_type, '') AS discharge_type
      FROM establishments WHERE 1 = 1${scope.sql}`,
     scope.params
   );

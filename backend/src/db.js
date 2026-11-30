@@ -216,6 +216,8 @@ async function initDb() {
   await p.query(`CREATE INDEX IF NOT EXISTS idx_fac_code ON facilities(facility_code)`);
   // التسلسل اليدوي للمنشآت المضافة من التطبيق
   await p.query(`ALTER TABLE establishments ADD COLUMN IF NOT EXISTS serial_no INTEGER`);
+  // نوع الصرف حسب شيت الإكسيل: صناعي / آدمي / صناعي وآدمي
+  await p.query(`ALTER TABLE establishments ADD COLUMN IF NOT EXISTS discharge_type TEXT DEFAULT ''`);
   await p.query(`CREATE INDEX IF NOT EXISTS idx_fac_serial ON facilities(serial_no)`);
   // فصل الأقسام المدمجة القديمة (مطعم/مطبخ، محطة/خدمات، مزرعة/مجزر) إلى قسم واحد لكل منشأة
   {

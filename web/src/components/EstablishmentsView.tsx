@@ -161,7 +161,7 @@ export const EstablishmentsView: React.FC<Props> = ({ isOpen, onClose, userCode,
     return byStatus.filter((r) => {
       if (center !== 'الكل' && r.center !== center) return false;
       if (!q) return true;
-      return [r.name, r.address, r.facility_code, r.owner, r.phone, r.activity_type].some((v) => (v || '').toLowerCase().includes(q));
+      return [r.name, r.address, r.facility_code, r.owner, r.phone, r.activity_type, r.discharge_type].some((v) => (v || '').toLowerCase().includes(q));
     });
   }, [byStatus, center, search]);
 
@@ -394,6 +394,7 @@ function cardText(e: Establishment): string {
     `المدينة: ${e.center}`,
     e.address && `العنوان: ${e.address}`,
     e.activity_type && `النشاط: ${e.activity_type}`,
+    e.discharge_type && `نوع الصرف: ${e.discharge_type}`,
     e.owner && `المالك: ${e.owner}`,
     e.phone && `التليفون: ${e.phone}`,
     e.last_visit_date && `آخر زيارة: ${e.last_visit_date}`,
@@ -470,12 +471,14 @@ const EstablishmentCard: React.FC<{
       {view === 'small' ? (
         <>
           <Field label="النشاط" value={e.activity_type} onCopy={onCopy} />
+          <Field label="نوع الصرف" value={e.discharge_type || ''} onCopy={onCopy} />
           <Field label="التليفون" value={e.phone} ltr onCopy={onCopy} />
           <Field label="آخر زيارة" value={e.last_visit_date} ltr onCopy={onCopy} />
         </>
       ) : (
         <>
           <Field label="النشاط" value={e.activity_type} onCopy={onCopy} />
+          <Field label="نوع الصرف" value={e.discharge_type || ''} onCopy={onCopy} />
           <Field label="المالك" value={e.owner} onCopy={onCopy} />
           <Field label="التليفون" value={e.phone} ltr onCopy={onCopy} />
           <Field label="آخر زيارة" value={e.last_visit_date} ltr onCopy={onCopy} />
@@ -494,6 +497,7 @@ const TABLE_COLUMNS: { key: string; label: string; get: (e: Establishment) => st
   { key: 'center', label: 'المدينة', get: (e) => e.center },
   { key: 'address', label: 'العنوان', get: (e) => e.address, cls: 'c-wide' },
   { key: 'activity', label: 'النشاط', get: (e) => e.activity_type },
+  { key: 'discharge', label: 'نوع الصرف', get: (e) => e.discharge_type || '' },
   { key: 'owner', label: 'صاحب المنشأة', get: (e) => e.owner, cls: 'c-mid' },
   { key: 'phone', label: 'التليفون', get: (e) => e.phone, cls: 'c-ltr' },
   { key: 'last', label: 'آخر مرور', get: (e) => e.last_visit_date, cls: 'c-ltr' },
