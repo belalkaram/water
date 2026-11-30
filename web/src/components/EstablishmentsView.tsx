@@ -5,6 +5,7 @@ import { cachedFacilities, cachedPlans, overlayPending } from '../offline/sync';
 import { COLORS } from '../theme';
 import type { Establishment, Facility, User } from '../types';
 import { usePersistedState } from '../utils/usePersistedState';
+import { deliverFile } from '../utils/fileDelivery';
 import { FilterBar } from './FilterBar';
 import { MapPinIcon } from './Icons';
 import { FacilityCardSkeleton, SkeletonList } from './Skeleton';
@@ -145,6 +146,21 @@ export const EstablishmentsView: React.FC<Props> = ({ isOpen, onClose, userCode,
     setToast(`تم نسخ ${what}`);
   };
 
+  // fetched by the app and handed over in place (opening the server link leaves the installed app)
+  const [xlsBusy, setXlsBusy] = useState(false);
+  const exportExcel = async () => {
+    if (xlsBusy) return;
+    setXlsBusy(true);
+    try {
+      const { blob, fileName } = await api.downloadEstablishmentsExcel();
+      deliverFile(blob, fileName);
+    } catch (err: any) {
+      alert('تعذر تحميل ملف Excel: ' + (err?.message || 'خطأ غير متوقع'));
+    } finally {
+      setXlsBusy(false);
+    }
+  };
+
   const byStatus = useMemo(
     () => rows.filter((r) => (status === 'all' ? true : status === 'active' ? r.is_active : !r.is_active)),
     [rows, status]
@@ -216,11 +232,12 @@ export const EstablishmentsView: React.FC<Props> = ({ isOpen, onClose, userCode,
         <button
           type="button"
           className="est-export"
-          onClick={() => window.open(api.establishmentsExportUrl(), '_blank')}
+          onClick={exportExcel}
+          disabled={xlsBusy}
           title="تحميل كل المنشآت (النشطة والمغلقة) في شيت Excel منسّق"
         >
           <span className="est-xls">XLS</span>
-          <span className="text-ellipsis">تصدير كل المنشآت Excel</span>
+          <span className="text-ellipsis">{xlsBusy ? 'جارٍ التحميل…' : 'تصدير كل المنشآت Excel'}</span>
         </button>
       </div>
 

@@ -1,4 +1,5 @@
 import { saveAuthForWorker } from './offline/sync';
+import { fileNameFromDisposition } from './utils/fileDelivery';
 import type { ActivityItem, Establishment, ConflictItem, Facility, MonthlyPlan, NewFacilityInput, PlanReport, PlanStats, User } from './types';
 
 // Trailing slashes are stripped: «https://host/» + «/api/...» would give «//api», which Vercel
@@ -85,6 +86,26 @@ async function request(path: string, options: RequestInit = {}, _userCode?: stri
     throw new ApiError(data.error || `HTTP ${res.status}`, res.status);
   }
   return data;
+}
+
+/** Fetch a file (Excel) with the session, so the app can hand it over without leaving the page */
+async function requestFile(path: string, fallbackName: string): Promise<{ blob: Blob; fileName: string }> {
+  const baseUrl = getServerUrl();
+  let res: Response;
+  try {
+    res = await fetch(baseUrl ? `${baseUrl}${path}` : path, {
+      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+    });
+  } catch {
+    throw new ApiError('لا يوجد اتصال بالإنترنت', 0);
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    sessionRejected(res.status);
+    throw new ApiError(data.error || `HTTP ${res.status}`, res.status);
+  }
+  const blob = await res.blob();
+  return { blob, fileName: fileNameFromDisposition(res.headers.get('Content-Disposition'), fallbackName) };
 }
 
 export const api = {
@@ -195,6 +216,10 @@ export const api = {
     return base ? `${base}${path}` : path;
   },
 
+  /** The plan's styled Excel as a file (fetched by the app itself) */
+  downloadPlanExcel: (planId: string, center?: string) =>
+    requestFile(`/api/plans/${planId}/export.xlsx${center ? `?center=${encodeURIComponent(center)}` : ''}`, 'خطة.xlsx'),
+
   /** Report rows used to build the PDF */
   getReport: (code: string, planId: string, center?: string): Promise<PlanReport> =>
     request(`/api/plans/${planId}/report${center ? `?center=${encodeURIComponent(center)}` : ''}`, { method: 'GET' }, code),
@@ -233,6 +258,9 @@ export const api = {
     const path = `/api/establishments/export.xlsx?token=${encodeURIComponent(sessionToken || '')}`;
     return base ? `${base}${path}` : path;
   },
+
+  /** The whole establishments registry as a file (fetched by the app itself) */
+  downloadEstablishmentsExcel: () => requestFile('/api/establishments/export.xlsx', 'سجل-المنشآت.xlsx'),
 
   nextSerial: (code: string, planId: string): Promise<{ next_serial: number }> =>
     request(`/api/plans/${planId}/next-serial`, { method: 'GET' }, code),

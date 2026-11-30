@@ -142,7 +142,7 @@ function paginate(report: PlanReport, host: HTMLElement): ReportRow[][] {
   return pages;
 }
 
-export async function exportPlanPdf(report: PlanReport, fileName: string, onProgress?: (pct: number) => void): Promise<void> {
+export async function exportPlanPdf(report: PlanReport, _fileName: string, onProgress?: (pct: number) => void): Promise<Blob> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
   await Promise.all([
     document.fonts.load('400 13px Cairo'),
@@ -187,7 +187,7 @@ export async function exportPlanPdf(report: PlanReport, fileName: string, onProg
       onProgress?.(Math.round(((p + 1) / pages.length) * 100));
       await new Promise((r) => setTimeout(r, 0)); // keep the UI responsive
     }
-    pdf.save(fileName);
+    return pdf.output('blob');
   } finally {
     document.body.removeChild(host);
   }

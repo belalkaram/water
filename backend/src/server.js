@@ -35,6 +35,8 @@ app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization', 'x-session-token'],
+  // lets the app read the file name of Excel downloads it fetches itself
+  exposedHeaders: ['Content-Disposition'],
 }));
 
 app.use(express.json({ limit: '15mb' }));

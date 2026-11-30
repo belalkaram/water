@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api';
 import { exportPlanPdf } from '../utils/pdfExport';
+import { deliverFile } from '../utils/fileDelivery';
 import { EstablishmentsView } from './EstablishmentsView';
 import { navigate, routePath, useRoute } from '../router';
 
@@ -19,15 +20,26 @@ interface Props {
  */
 export const ExportButtons: React.FC<Props> = ({ userCode, planId, center, compact = false }) => {
   const [pdfProgress, setPdfProgress] = useState<number | null>(null);
+  const [xlsBusy, setXlsBusy] = useState(false);
   // «عرض المنشآت» has its own address (/plan/establishments, /admin/establishments)
   const route = useRoute();
   const showEstablishments = route.view === 'establishments';
 
   const scope = center && center !== 'الكل' ? center : undefined;
 
-  const downloadExcel = () => {
-    if (!planId) return;
-    window.open(api.exportUrl(userCode, planId, scope), '_blank');
+  // The file is fetched by the app and handed over in place: opening the server's link would throw the
+  // installed app out to the browser (on the server's address) and show nothing.
+  const downloadExcel = async () => {
+    if (!planId || xlsBusy) return;
+    setXlsBusy(true);
+    try {
+      const { blob, fileName } = await api.downloadPlanExcel(planId, scope);
+      deliverFile(blob, fileName);
+    } catch (err: any) {
+      alert('تعذر تحميل ملف Excel: ' + (err?.message || 'خطأ غير متوقع'));
+    } finally {
+      setXlsBusy(false);
+    }
   };
 
   const downloadPdf = async () => {
@@ -35,7 +47,8 @@ export const ExportButtons: React.FC<Props> = ({ userCode, planId, center, compa
     setPdfProgress(0);
     try {
       const report = await api.getReport(userCode, planId, scope);
-      await exportPlanPdf(report, report.file_name, setPdfProgress);
+      const blob = await exportPlanPdf(report, report.file_name, setPdfProgress);
+      deliverFile(blob, report.file_name);
     } catch (err: any) {
       alert('تعذر إنشاء ملف PDF: ' + (err?.message || 'خطأ غير متوقع'));
     } finally {
@@ -64,12 +77,12 @@ export const ExportButtons: React.FC<Props> = ({ userCode, planId, center, compa
         <button
           type="button"
           onClick={downloadExcel}
-          disabled={!planId}
-          style={{ ...base, backgroundColor: '#E8F5EC', color: '#1E7B34', border: '1px solid #BFE3CB' }}
+          disabled={!planId || xlsBusy}
+          style={{ ...base, opacity: xlsBusy ? 0.85 : 1, backgroundColor: '#E8F5EC', color: '#1E7B34', border: '1px solid #BFE3CB' }}
           title={`ملف Excel منسّق بالأعمدة: اسم المنشأة، الكود، العنوان، المدينة، تاريخ آخر معاينة، حالة الخطة${scope ? ` — ${scope}` : ''}`}
         >
           <FileBadge label="XLS" color="#1E7B34" />
-          <BtnLabel main="تصدير Excel" sub={scope} />
+          <BtnLabel main={xlsBusy ? 'جارٍ التحميل…' : 'تصدير Excel'} sub={xlsBusy ? undefined : scope} />
         </button>
         <button
           type="button"
