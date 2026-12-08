@@ -26,6 +26,7 @@ interface Props {
   refreshing: boolean;
   loading?: boolean;
   onSelectFacilityId?: (facilityId: string) => void;
+  onResumeInspection: (facilityId: string) => void;
   userId: string;
   isAdmin?: boolean;
   plans: MonthlyPlan[];
@@ -152,7 +153,7 @@ function renderActionBadge(action: string) {
 }
 
 export const FeedScreen: React.FC<Props> = ({
-  feed, onRefresh, refreshing, loading = false, onSelectFacilityId, userId, isAdmin = false, plans, selectedPlanId, onSelectPlan,
+  feed, onRefresh, refreshing, loading = false, onSelectFacilityId, onResumeInspection, userId, isAdmin = false, plans, selectedPlanId, onSelectPlan,
 }) => {
   const [busy, setBusy] = useState(false);
   const planLabel = plans.find((p) => p.id === selectedPlanId)?.month_label || 'هذه الخطة';
@@ -515,6 +516,24 @@ export const FeedScreen: React.FC<Props> = ({
               <p style={{ fontSize: '14px', color: COLORS.ink, fontWeight: '500', margin: '2px 0', lineHeight: 1.4 }}>
                 {item.summary}
               </p>
+
+              {item.action === 'visit_added' && hasFacility && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: '800', color: COLORS.amber, backgroundColor: COLORS.amberSoft, padding: '3px 9px', borderRadius: '8px' }}>
+                    لم يتم إنهاء المعاينة
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onResumeInspection(item.facility_id!);
+                    }}
+                    style={{ fontSize: '12px', fontWeight: '800', color: '#FFFFFF', backgroundColor: COLORS.primary, border: 'none', borderRadius: '8px', padding: '7px 14px', cursor: 'pointer' }}
+                  >
+                    أكمل المعاينة
+                  </button>
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
                 {item.center && (

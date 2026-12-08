@@ -15,6 +15,7 @@ const {
   previewMonthlyPlan, generateMonthlyPlan, carryOverUnfinished, ensureCurrentMonth, currentYm, monthLabel, ymFromLabel,
   runDailyPlanJob,
 } = require('./utils/monthlyPlan');
+const { visitMonthRow } = require('./utils/visitMonthRow');
 const { buildPlanReport, buildPlanWorkbook, buildEstablishmentsWorkbook, reportFileName } = require('./utils/planExport');
 
 const app = express();
@@ -303,6 +304,11 @@ async function dropLaterOpenCopies(facility) {
   }
   return copies.length;
 }
+
+// Move an inspection recorded on an older plan's row to the plan of the month it was done in
+const rowForVisit = (facility, payload, recordedAt) => transaction((t) =>
+  visitMonthRow({ queryOne: t.queryOne, run: t.run, newId: uuidv4 }, facility,
+    payload.visit_date || String(recordedAt || new Date().toISOString()).slice(0, 10)));
 
 async function recordInspection(facility, user, payload, createdAt, { viaSync = false } = {}) {
   if (payload.client_id) {
@@ -875,15 +881,16 @@ app.post('/api/facilities/:id/release', authMiddleware, async (req, res, next) =
 // Complete inspection
 app.post('/api/facilities/:id/complete', authMiddleware, async (req, res, next) => {
   try {
-    const facility = await queryOne('SELECT * FROM facilities WHERE id = ?', [req.params.id]);
+    let facility = await queryOne('SELECT * FROM facilities WHERE id = ?', [req.params.id]);
     if (!facility) return res.status(404).json({ error: 'المنشأة غير موجودة' });
     if (!canAccessCenter(req.user, facility.center)) return res.status(403).json(FORBIDDEN_CENTER);
+    const checked = normalizePayload(req.body, facility);
+    if (!checked.ok) return res.status(400).json({ error: checked.error });
+    if (facility.status !== 'completed') facility = await rowForVisit(facility, checked.value);
     if (facility.status === 'completed')
       return res.status(409).json({ error: `تم إقفال هذه المنشأة مسبقاً بواسطة ${facility.completed_by_name}`, facility });
     if (facility.status === 'reserved' && facility.reserved_by_id !== req.user.id && req.user.role !== 'admin')
       return res.status(409).json({ error: `المكان محجوز مؤقتاً بواسطة ${facility.reserved_by_name}`, facility });
-    const checked = normalizePayload(req.body, facility);
-    if (!checked.ok) return res.status(400).json({ error: checked.error });
     const out = await recordInspection(facility, req.user, checked.value, new Date().toISOString());
     res.status(out.result === 'duplicate' ? 200 : 201).json({ facility: out.facility, inspection: out.inspection });
   } catch (err) { next(err); }
@@ -1443,7 +1450,14 @@ app.delete('/api/plans/:planId', authMiddleware, adminOnly, async (req, res, nex
 app.get('/api/plans/:planId/feed', authMiddleware, async (req, res, next) => {
   try {
     const scope = centerScope(req.user);
-    const feed = await queryAll(`SELECT * FROM activity_feed WHERE plan_id = ?${scope.sql} ORDER BY created_at DESC LIMIT 150`, [req.params.planId, ...scope.params]);
+    // A direct visit is ONE entry: «بدأ معاينة» (unfinished) is hidden once that row has an inspection,
+    // so «أتم المعاينة» takes its place.
+    const feed = await queryAll(
+      `SELECT * FROM activity_feed WHERE plan_id = ?${scope.sql}
+         AND NOT (action = 'visit_added' AND EXISTS (SELECT 1 FROM inspections i WHERE i.facility_id = activity_feed.facility_id))
+       ORDER BY created_at DESC LIMIT 150`,
+      [req.params.planId, ...scope.params]
+    );
     res.json({ feed });
   } catch (err) { next(err); }
 });
@@ -1570,7 +1584,7 @@ app.post('/api/sync/batch', offlineSyncAuth, async (req, res, next) => {
     await expireStaleReservations();
 
     for (const op of operations) {
-      const facility = await queryOne('SELECT * FROM facilities WHERE id = ?', [op.facility_id]);
+      let facility = await queryOne('SELECT * FROM facilities WHERE id = ?', [op.facility_id]);
       if (!facility) {
         results.push({ queue_id: op.queue_id, status: 'skipped', reason: 'المنشأة غير موجودة' });
         continue;
@@ -1622,6 +1636,9 @@ app.post('/api/sync/batch', offlineSyncAuth, async (req, res, next) => {
         // Offline rule: a colleague who already completed this facility while online wins — the offline
         // inspection is cancelled (not stored). A repeat upload of the same inspection is recognised by client_id.
         const already = await queryOne('SELECT id FROM inspections WHERE client_id = ?', [checked.value.client_id]);
+        if (!already && facility.status !== 'completed') {
+          facility = await rowForVisit(facility, checked.value, op.created_at);
+        }
         if (!already && facility.status === 'completed') {
           results.push({
             queue_id: op.queue_id, facility_id: facility.id, facility_name: facility.name, status: 'cancelled',

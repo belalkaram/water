@@ -323,6 +323,22 @@ export default function App() {
     return () => window.removeEventListener('app:start-inspection', onStart);
   }, []);
 
+  // «أكمل المعاينة» from the activity log: reopen the form (the draft typed on this phone is still there)
+  const handleResumeInspection = async (facilityId: string) => {
+    if (!user) return;
+    let facility = facilities.find((f) => f.id === facilityId);
+    try {
+      facility = (await api.getFacility(user.code, facilityId)).facility;
+    } catch (err: any) {
+      if (!facility) return alert('تعذر فتح المعاينة: ' + (err.message || 'غير موجودة'));
+    }
+    if (facility.pending_sync) return alert('المنشأة دي ليها معاينة محفوظة على التليفون ولسه مستنية الرفع.');
+    if (facility.status === 'completed') return alert('المنشأة دي اتعاينت بالفعل.');
+    if (facility.status === 'reserved' && facility.reserved_by_id !== user.id && user.role !== 'admin')
+      return alert(`المنشأة محجوزة دلوقتي بواسطة ${facility.reserved_by_name || 'زميل'}.`);
+    window.dispatchEvent(new CustomEvent('app:start-inspection', { detail: { facility, returnTo: window.location.pathname } }));
+  };
+
   // ─── keep the address bar and the open sheet / form in step ───────────────────
   const prevOpen = useRef<{ active?: string; inspect?: string }>({});
   // state → URL: opening a facility or the inspection form gets its own address; closing goes back to the tab
@@ -464,6 +480,7 @@ export default function App() {
           refreshing={refreshing}
           loading={!loadedOnce || (refreshing && feed.length === 0)}
           onSelectFacilityId={handleOpenFacilityById}
+          onResumeInspection={handleResumeInspection}
           userId={user.id}
           isAdmin={user.role === 'admin'}
           plans={plans}
