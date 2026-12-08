@@ -262,6 +262,8 @@ export const api = {
   /** The whole establishments registry as a file (fetched by the app itself) */
   downloadEstablishmentsExcel: () => requestFile('/api/establishments/export.xlsx', 'سجل-المنشآت.xlsx'),
 
+  nextCode: (center: string): Promise<{ last_code: string; next_code: string }> =>
+    request(`/api/establishments/next-code?center=${encodeURIComponent(center)}`, { method: 'GET' }),
   nextSerial: (code: string, planId: string): Promise<{ next_serial: number }> =>
     request(`/api/plans/${planId}/next-serial`, { method: 'GET' }, code),
 

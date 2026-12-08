@@ -62,6 +62,23 @@ export const AddFacilityModal: React.FC<Props> = ({ user, planId, defaultCenter,
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [codeInfo, setCodeInfo] = useState<{ last_code: string; next_code: string } | null>(null);
+  const [codeCheck, setCodeCheck] = useState(0); // bump to re-read the last code
+
+  // each city has its own codes: drop the old city's suggestion at once, and ignore its late reply
+  useEffect(() => {
+    let stale = false;
+    setCodeInfo(null);
+    if (center) api.nextCode(center).then((r) => { if (!stale) setCodeInfo(r); }).catch(() => {});
+    return () => { stale = true; };
+  }, [center, codeCheck]);
+
+  const changeCenter = (value: string) => {
+    if (value === center) return;
+    setCenter(value);
+    setCode('');
+    setError('');
+  };
 
   useEffect(() => {
     api.nextSerial(user.code, planId).then((r) => setSuggestedSerial(r.next_serial)).catch(() => setSuggestedSerial(null));
@@ -93,6 +110,7 @@ export const AddFacilityModal: React.FC<Props> = ({ user, planId, defaultCenter,
       onCreated();
     } catch (err: any) {
       setError(err.message || 'تعذر الحفظ');
+      setCodeCheck((n) => n + 1);
     } finally {
       setSubmitting(false);
     }
@@ -171,10 +189,19 @@ export const AddFacilityModal: React.FC<Props> = ({ user, planId, defaultCenter,
                 <input
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
-                  placeholder="مثال: SH155"
+                  placeholder={codeInfo ? `مثال: ${codeInfo.next_code}` : ''}
                   required
                   style={{ ...inputStyle, direction: 'ltr', textAlign: 'right' }}
                 />
+                {codeInfo && (
+                  <button
+                    type="button"
+                    onClick={() => setCode(codeInfo.next_code)}
+                    style={{ marginTop: '4px', background: 'none', border: 'none', padding: 0, fontSize: '11px', color: COLORS.primary, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {codeInfo.last_code ? `آخر كود: ${codeInfo.last_code} — ` : ''}أول كود متاح: {codeInfo.next_code}
+                  </button>
+                )}
               </Field>
             </Row>
 
@@ -190,7 +217,7 @@ export const AddFacilityModal: React.FC<Props> = ({ user, planId, defaultCenter,
 
             <Row>
               <Field label="المدينة" required>
-                <Select value={center} onChange={setCenter} options={centers} title="اختر المدينة" />
+                <Select value={center} onChange={changeCenter} options={centers} title="اختر المدينة" />
               </Field>
               <Field label="النشاط">
                 <Select value={activity} onChange={setActivity} options={ACTIVITY_TYPES} title="اختر نوع النشاط" />

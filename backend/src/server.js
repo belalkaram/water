@@ -16,6 +16,7 @@ const {
   runDailyPlanJob,
 } = require('./utils/monthlyPlan');
 const { visitMonthRow } = require('./utils/visitMonthRow');
+const { CODE_PREFIXES, lastCodeNumber, codeError } = require('./utils/facilityCode');
 const { buildPlanReport, buildPlanWorkbook, buildEstablishmentsWorkbook, reportFileName } = require('./utils/planExport');
 
 const app = express();
@@ -1125,6 +1126,18 @@ app.get('/api/plans/:planId/next-serial', authMiddleware, async (req, res, next)
   } catch (err) { next(err); }
 });
 
+// Last used code of one city, and the first free one after it
+app.get('/api/establishments/next-code', authMiddleware, async (req, res, next) => {
+  try {
+    const center = String(req.query.center || '');
+    if (!C.OFFICIAL_CENTERS.includes(center)) return res.status(400).json({ error: 'اختر المدينة من القائمة' });
+    if (!canAccessCenter(req.user, center)) return res.status(403).json(FORBIDDEN_CENTER);
+    const prefix = CODE_PREFIXES[center];
+    const last = await lastCodeNumber(queryAll, center);
+    res.json({ last_code: last ? `${prefix}${last}` : '', next_code: `${prefix}${last + 1}` });
+  } catch (err) { next(err); }
+});
+
 app.get('/api/activity-types', authMiddleware, (req, res) => {
   res.json({ activity_types: ACTIVITY_TYPES });
 });
@@ -1265,10 +1278,14 @@ app.post('/api/plans/:planId/facilities', authMiddleware, async (req, res, next)
       (await one('SELECT 1 FROM establishments WHERE serial_no = ? LIMIT 1', [serial]));
     if (await serialTaken(queryOne)) return res.status(409).json({ error: SERIAL_TAKEN });
 
-    const saved = await transaction(async ({ run: tRun, queryOne: tOne }) => {
-      // lock so two employees saving the same serial at the same moment can't both succeed
+    let badCode = '';
+    const saved = await transaction(async ({ run: tRun, queryOne: tOne, queryAll: tAll }) => {
+      // lock so two employees saving the same serial / code at the same moment can't both succeed
       await tOne('SELECT pg_advisory_xact_lock(7340021)');
       if (await serialTaken(tOne)) return false;
+      // checked under the same lock, so nobody can take a later code in between
+      badCode = codeError(center, code, await lastCodeNumber(tAll, center));
+      if (badCode) return false;
       await tRun(
         `INSERT INTO establishments (id, facility_code, serial_no, name, address, center, activity_type, owner, phone, water_qty, treatment_unit,
                                      status_raw, is_active, last_visit_date, baseline_visit_date, source_file, created_at, updated_at)
@@ -1285,7 +1302,7 @@ app.post('/api/plans/:planId/facilities', authMiddleware, async (req, res, next)
       await tRun('UPDATE plans SET total_facilities = total_facilities + 1 WHERE id = ?', [planId]);
       return true;
     });
-    if (!saved) return res.status(409).json({ error: SERIAL_TAKEN });
+    if (!saved) return res.status(409).json({ error: badCode || SERIAL_TAKEN });
 
     await logActivity({
       plan_id: planId,
