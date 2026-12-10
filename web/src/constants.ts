@@ -58,6 +58,9 @@ export const LEVEL_COLORS: Record<ViolationLevel, { bg: string; fg: string }> = 
 };
 
 // المدن الرسمية فقط (أسماء ملفات الإكسيل) — تطابق backend/src/constants.js
+// Inspections in these cities never capture the phone's location
+export const NO_GPS_CENTERS = ['شبين الكوم', 'قويسنا', 'قويسنا المنطقة الصناعية'];
+
 export const OFFICIAL_CENTERS = [
   'أشمون', 'الباجور', 'الشهداء', 'بركة السبع', 'تلا',
   'سرس الليان', 'شبين الكوم', 'قويسنا', 'قويسنا المنطقة الصناعية', 'منوف',

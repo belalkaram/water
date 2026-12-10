@@ -8,6 +8,7 @@ import {
   LEVEL_LABELS,
   OUTCOME_LABELS,
   SAMPLE_TYPE_PRESETS,
+  NO_GPS_CENTERS,
   VISIT_DATE_MAX_AGE_DAYS,
   formatYmd,
   todayYmd,
@@ -54,6 +55,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
   const [visitDate, setVisitDate] = useState(todayYmd());
   const [notes, setNotes] = useState('');
   const [gps, setGps] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
+  const noGps = NO_GPS_CENTERS.includes(facility.center);
   const [signature, setSignature] = useState('');
   const [showSigPad, setShowSigPad] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -81,7 +83,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
         if (d.repPhone) setRepPhone(d.repPhone);
         if (d.visitDate) setVisitDate(d.visitDate);
         if (d.notes) setNotes(d.notes);
-        if (d.gps) setGps(d.gps);
+        if (d.gps && !noGps) setGps(d.gps);
         if (d.signature) setSignature(d.signature);
       }
     } catch {
@@ -90,7 +92,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
       setDraftLoaded(true);
     }
 
-    captureGps(true);
+    if (!noGps) captureGps(true);
   }, [facility.id]);
 
   // Save draft debounce
@@ -213,9 +215,9 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
         representative_phone: repPhone.trim(),
         visit_date: isInspected ? visitDate : '',
         notes: notes.trim(),
-        gps_lat: gps?.lat ?? null,
-        gps_lng: gps?.lng ?? null,
-        gps_accuracy: gps?.accuracy ?? null,
+        gps_lat: noGps ? null : gps?.lat ?? null,
+        gps_lng: noGps ? null : gps?.lng ?? null,
+        gps_accuracy: noGps ? null : gps?.accuracy ?? null,
         signature_base64: signature,
       };
 
@@ -742,7 +744,8 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
           />
         </div>
 
-        {/* GPS Location Capture */}
+        {/* GPS Location Capture (not in the cities listed in NO_GPS_CENTERS) */}
+        {!noGps && (
         <div
           style={{
             backgroundColor: COLORS.surface,
@@ -780,6 +783,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
             </span>
           </button>
         </div>
+        )}
 
         {/* Signature Pad Trigger */}
         <div
