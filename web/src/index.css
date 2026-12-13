@@ -729,6 +729,12 @@ body {
   box-shadow: 0 1px 3px rgba(0, 107, 159, 0.25);
 }
 .est-start:hover:not(:disabled) { background: #004F76; }
+.est-closure {
+  flex-shrink: 0; min-height: 32px; padding: 4px 10px; border-radius: 8px; cursor: pointer;
+  border: 1px solid currentColor; background: transparent; color: #B42318;
+  font-family: inherit; font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.est-closure.reopen { color: #006B9F; }
 .est-start:disabled { opacity: 0.6; cursor: wait; }
 .est-start-full {
   width: 100%;

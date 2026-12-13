@@ -117,7 +117,7 @@ export interface ActivityItem {
   center: string;
   worker_id: string;
   worker_name: string;
-  action: 'reserved' | 'released' | 'expired' | 'completed' | 'unlocked' | 'plan_uploaded' | 'rejected' | 'carried_over' | 'visit_added';
+  action: 'reserved' | 'released' | 'expired' | 'completed' | 'unlocked' | 'plan_uploaded' | 'rejected' | 'carried_over' | 'visit_added' | 'closed_for_good' | 'reopened';
   summary: string;
   created_at: string;
 }
