@@ -16,6 +16,7 @@ const {
   runDailyPlanJob,
 } = require('./utils/monthlyPlan');
 const { visitMonthRow } = require('./utils/visitMonthRow');
+const { CLOSED_FOR_GOOD, closeForGood, reopen } = require('./utils/closure');
 const { CODE_PREFIXES, lastCodeNumber, codeError } = require('./utils/facilityCode');
 const { buildPlanReport, buildPlanWorkbook, buildEstablishmentsWorkbook, reportFileName } = require('./utils/planExport');
 
@@ -1211,6 +1212,36 @@ app.post('/api/establishments/:code/visit', authMiddleware, async (req, res, nex
     }
     const [facility] = await attachLastVisit([out.facility]);
     res.status(out.created ? 201 : 200).json({ facility, created: out.created, plan: { id: plan.id, month_label: plan.month_label } });
+  } catch (err) { next(err); }
+});
+
+// «مغلق نهائياً» (admin): leaves the plans and moves to the closed list; { closed: false } brings it back
+app.patch('/api/establishments/:code/closure', authMiddleware, adminOnly, async (req, res, next) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (typeof req.body.closed !== 'boolean') return res.status(400).json({ error: 'حدد الحالة المطلوبة' });
+    const est = await queryOne('SELECT * FROM establishments WHERE facility_code = ?', [code]);
+    if (!est) return res.status(404).json({ error: 'المنشأة غير موجودة في السجل' });
+
+    const { closed } = req.body;
+    const removed = await transaction(async (t) => {
+      if (closed) return closeForGood(t, code, currentYm());
+      await reopen(t, code);
+      return 0;
+    });
+
+    const plan = await queryOne('SELECT id FROM plans WHERE plan_month = ?', [currentYm()]);
+    if (plan) {
+      await logActivity({
+        plan_id: plan.id, facility_name: est.name, center: est.center,
+        worker_id: req.user.id, worker_name: req.user.name,
+        action: closed ? 'closed_for_good' : 'reopened',
+        summary: closed
+          ? `${req.user.name} علّم ${est.name} (${code}) «مغلق نهائياً»${removed ? ' — اتشالت من الخطة' : ''}`
+          : `${req.user.name} رجّع ${est.name} (${code}) منشأة نشطة`,
+      });
+    }
+    res.json({ success: true, removed_from_plans: removed, is_active: !closed, status_raw: closed ? CLOSED_FOR_GOOD : 'Open' });
   } catch (err) { next(err); }
 });
 

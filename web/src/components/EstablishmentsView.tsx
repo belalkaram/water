@@ -129,6 +129,24 @@ export const EstablishmentsView: React.FC<Props> = ({ isOpen, onClose, userCode,
     }
   };
 
+  // admin only: «مغلق نهائياً» and back
+  const isAdmin = me()?.role === 'admin';
+  const toggleClosure = async (e: Establishment) => {
+    const closing = e.is_active;
+    const question = closing
+      ? `تعليم "${e.name}" (${e.facility_code}) «مغلق نهائياً»؟\nمش هتنزل في أي خطة، ولو لسه ما اتعاينتش في خطة الشهر هتتشال منها.`
+      : `ترجيع "${e.name}" (${e.facility_code}) منشأة نشطة؟\nهتنزل في الخطط الجديدة لما تكون مستحقة.`;
+    if (!window.confirm(question)) return;
+    try {
+      const out = await api.setClosure(e.facility_code, closing);
+      setRows((list) => list.map((r) => (r.facility_code === e.facility_code ? { ...r, is_active: out.is_active, status_raw: out.status_raw } : r)));
+      setToast(closing ? 'اتنقلت للمنشآت المغلقة' : 'رجعت منشأة نشطة');
+    } catch (err: any) {
+      alert('تعذر تغيير حالة المنشأة: ' + (err?.message || 'خطأ غير متوقع'));
+    }
+  };
+  const onClosure = isAdmin ? toggleClosure : undefined;
+
   const copy = async (text: string, what: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -287,11 +305,11 @@ export const EstablishmentsView: React.FC<Props> = ({ isOpen, onClose, userCode,
         ) : (
           <>
             {view === 'table' ? (
-              <EstablishmentsTable rows={filtered.slice(0, limit)} onCopy={copy} onStart={startVisit} starting={starting} />
+              <EstablishmentsTable rows={filtered.slice(0, limit)} onCopy={copy} onStart={startVisit} starting={starting} onClosure={onClosure} />
             ) : (
               <div className={`est-grid est-${view}`}>
                 {filtered.slice(0, limit).map((r) => (
-                  <EstablishmentCard key={r.facility_code} e={r} view={view} onCopy={copy} onStart={startVisit} starting={starting} />
+                  <EstablishmentCard key={r.facility_code} e={r} view={view} onCopy={copy} onStart={startVisit} starting={starting} onClosure={onClosure} />
                 ))}
               </div>
             )}
@@ -405,6 +423,22 @@ const StartBtn: React.FC<{ e: Establishment; onStart: (e: Establishment) => void
   );
 };
 
+type ClosureHandler = (e: Establishment) => void;
+
+const ClosureBtn: React.FC<{ e: Establishment; onClosure: ClosureHandler }> = ({ e, onClosure }) => (
+  <button
+    type="button"
+    className={`est-closure${e.is_active ? '' : ' reopen'}`}
+    onClick={(ev) => {
+      ev.stopPropagation();
+      onClosure(e);
+    }}
+    aria-label={`${e.is_active ? 'مغلق نهائياً' : 'إرجاع نشطة'}: ${e.name}`}
+  >
+    {e.is_active ? 'مغلق نهائياً' : 'إرجاع نشطة'}
+  </button>
+);
+
 function cardText(e: Establishment): string {
   return [
     `${e.name} (${e.facility_code})`,
@@ -429,7 +463,8 @@ const EstablishmentCard: React.FC<{
   onCopy: (t: string, w: string) => void;
   onStart: (e: Establishment) => void;
   starting: string;
-}> = ({ e, view, onCopy, onStart, starting }) => {
+  onClosure?: ClosureHandler;
+}> = ({ e, view, onCopy, onStart, starting, onClosure }) => {
   const statusPill = (
     <span
       className="text-ellipsis"
@@ -458,6 +493,7 @@ const EstablishmentCard: React.FC<{
         </div>
         {!e.is_active && statusPill}
         <StartBtn e={e} onStart={onStart} starting={starting} variant="compact" />
+        {onClosure && <ClosureBtn e={e} onClosure={onClosure} />}
         <CopyBtn text={cardText(e)} what="بيانات المنشأة" onCopy={onCopy} />
       </div>
     );
@@ -504,6 +540,7 @@ const EstablishmentCard: React.FC<{
         </>
       )}
       <StartBtn e={e} onStart={onStart} starting={starting} variant="full" />
+      {onClosure && <ClosureBtn e={e} onClosure={onClosure} />}
     </div>
   );
 };
@@ -529,7 +566,8 @@ const EstablishmentsTable: React.FC<{
   onCopy: (t: string, w: string) => void;
   onStart: (e: Establishment) => void;
   starting: string;
-}> = ({ rows, onCopy, onStart, starting }) => (
+  onClosure?: ClosureHandler;
+}> = ({ rows, onCopy, onStart, starting, onClosure }) => (
   <div className="est-table-wrap">
     <table className="est-table">
       <thead>
@@ -539,6 +577,7 @@ const EstablishmentsTable: React.FC<{
             <th key={c.key} className={c.cls}>{c.label}</th>
           ))}
           <th className="c-copy" aria-label="نسخ" />
+          {onClosure && <th>الإغلاق</th>}
           <th className="c-act">معاينة</th>
         </tr>
       </thead>
@@ -552,6 +591,11 @@ const EstablishmentsTable: React.FC<{
             <td className="c-copy">
               <CopyBtn text={cardText(e)} what="بيانات المنشأة" onCopy={onCopy} size={13} />
             </td>
+            {onClosure && (
+              <td>
+                <ClosureBtn e={e} onClosure={onClosure} />
+              </td>
+            )}
             <td className="c-act">
               <StartBtn e={e} onStart={onStart} starting={starting} variant="compact" />
             </td>

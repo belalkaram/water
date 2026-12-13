@@ -252,6 +252,10 @@ export const api = {
   startVisit: (code: string): Promise<{ facility: Facility; created: boolean; plan: { id: string; month_label: string } }> =>
     request(`/api/establishments/${encodeURIComponent(code)}/visit`, { method: 'POST' }),
 
+  /** Admin: mark «مغلق نهائياً» (leaves the plans), or bring it back */
+  setClosure: (code: string, closed: boolean): Promise<{ removed_from_plans: number; is_active: boolean; status_raw: string }> =>
+    request(`/api/establishments/${encodeURIComponent(code)}/closure`, { method: 'PATCH', body: JSON.stringify({ closed }) }),
+
   /** Download link: the whole establishments registry as a styled Excel sheet */
   establishmentsExportUrl: () => {
     const base = getServerUrl();
