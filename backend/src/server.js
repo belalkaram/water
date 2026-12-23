@@ -1500,10 +1500,14 @@ app.get('/api/plans/:planId/feed', authMiddleware, async (req, res, next) => {
     const scope = centerScope(req.user);
     // A direct visit is ONE entry: «بدأ معاينة» (unfinished) is hidden once that row has an inspection,
     // so «أتم المعاينة» takes its place.
+    // visit_outcome lets the app filter «تمت المعاينة» apart from «مغلق معاينة» and the other outcomes.
+    // The filters and their counts run in the app, so the whole month is sent (the cap is only a safety net).
     const feed = await queryAll(
-      `SELECT * FROM activity_feed WHERE plan_id = ?${scope.sql}
+      `SELECT activity_feed.*,
+              (SELECT i.visit_outcome FROM inspections i WHERE i.id = activity_feed.inspection_id) AS visit_outcome
+       FROM activity_feed WHERE plan_id = ?${scope.sql}
          AND NOT (action = 'visit_added' AND EXISTS (SELECT 1 FROM inspections i WHERE i.facility_id = activity_feed.facility_id))
-       ORDER BY created_at DESC LIMIT 150`,
+       ORDER BY created_at DESC LIMIT 5000`,
       [req.params.planId, ...scope.params]
     );
     res.json({ feed });

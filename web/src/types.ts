@@ -117,7 +117,10 @@ export interface ActivityItem {
   center: string;
   worker_id: string;
   worker_name: string;
-  action: 'reserved' | 'released' | 'expired' | 'completed' | 'unlocked' | 'plan_uploaded' | 'rejected' | 'carried_over' | 'visit_added' | 'closed_for_good' | 'reopened';
+  action: 'reserved' | 'released' | 'expired' | 'completed' | 'unlocked' | 'plan_uploaded' | 'rejected' | 'carried_over' | 'visit_added' | 'closed_for_good' | 'reopened'
+    | 'reset_reopen' | 'reset_wipe' | 'bulk_reset' | 'facility_created' | 'facility_updated' | 'facility_deleted';
+  /** «completed» entries only: how the visit ended */
+  visit_outcome?: 'inspected' | 'closed' | 'refused' | 'not_found' | 'other' | null;
   summary: string;
   created_at: string;
 }

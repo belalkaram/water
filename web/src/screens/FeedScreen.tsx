@@ -11,6 +11,7 @@ import {
   ClipboardListIcon,
   ClockIcon,
   FilterIcon,
+  LockIcon,
   MapPinIcon,
   RefreshCwIcon,
   RotateCcwIcon,
@@ -34,18 +35,65 @@ interface Props {
   onSelectPlan: (id: string) => void;
 }
 
-type ActionFilterType = 'all' | 'completed' | 'reserved' | 'released' | 'expired' | 'unlocked';
-
-const ACTION_FILTERS: { key: ActionFilterType; label: string }[] = [
-  { key: 'all', label: 'الكل' },
-  { key: 'completed', label: 'منجزة' },
-  { key: 'reserved', label: 'في الطريق' },
+// Every kind of entry the log can hold. A finished visit is split by how it ended.
+// «مغلق معاينة» (found closed during a visit, carried to next month) is not «مغلق نهائياً» (leaves the plans).
+const ACTIVITY_KINDS = [
+  { key: 'inspected', label: 'تمت المعاينة' },
+  { key: 'visit_closed', label: 'مغلق معاينة' },
+  { key: 'refused', label: 'رفض المعاينة' },
+  { key: 'not_found', label: 'غير موجودة بالعنوان' },
+  { key: 'visit_other', label: 'زيارة: سبب آخر' },
+  { key: 'unfinished', label: 'معاينة لم تنتهِ' },
+  { key: 'reserved', label: 'حجز (في الطريق)' },
   { key: 'released', label: 'إلغاء حجز' },
-  { key: 'unlocked', label: 'إعادة فتح' },
-];
+  { key: 'expired', label: 'حجز انتهت مدته' },
+  { key: 'closed_for_good', label: 'مغلق نهائياً' },
+  { key: 'reopened', label: 'رجوع منشأة نشطة' },
+  { key: 'reopened_visit', label: 'إعادة فتح للمعاينة' },
+  { key: 'rejected', label: 'معاينة رفضها الأدمن' },
+  { key: 'facility_created', label: 'إضافة منشأة' },
+  { key: 'facility_updated', label: 'تعديل بيانات منشأة' },
+  { key: 'facility_deleted', label: 'حذف منشأة' },
+  { key: 'carried_over', label: 'ترحيل من شهر سابق' },
+  { key: 'plan_uploaded', label: 'رفع خطة' },
+] as const;
 
-function renderActionBadge(action: string) {
-  switch (action) {
+type ActivityKind = (typeof ACTIVITY_KINDS)[number]['key'];
+
+const KIND_LABELS = Object.fromEntries(ACTIVITY_KINDS.map((k) => [k.key, k.label])) as Record<ActivityKind, string>;
+
+function kindOf(item: ActivityItem): ActivityKind {
+  switch (item.action) {
+    case 'completed':
+      if (item.visit_outcome === 'closed') return 'visit_closed';
+      if (item.visit_outcome === 'other') return 'visit_other';
+      if (item.visit_outcome === 'refused' || item.visit_outcome === 'not_found') return item.visit_outcome;
+      return 'inspected';
+    case 'visit_added':
+      return 'unfinished';
+    case 'unlocked':
+    case 'reset_reopen':
+    case 'reset_wipe':
+    case 'bulk_reset':
+      return 'reopened_visit';
+    default:
+      return item.action;
+  }
+}
+
+function renderActionBadge(kind: ActivityKind) {
+  switch (kind) {
+    case 'visit_closed':
+    case 'closed_for_good': {
+      const [bg, fg] = kind === 'visit_closed' ? [COLORS.amberSoft, COLORS.amber] : [COLORS.redSoft, COLORS.red];
+      return (
+        <span
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '24px', height: '24px', borderRadius: '6px', backgroundColor: bg }}
+        >
+          <LockIcon size={14} color={fg} />
+        </span>
+      );
+    }
     case 'reserved':
       return (
         <span
@@ -97,7 +145,7 @@ function renderActionBadge(action: string) {
           <ClockIcon size={14} color={COLORS.red} />
         </span>
       );
-    case 'completed':
+    case 'inspected':
       return (
         <span
           style={{
@@ -114,7 +162,7 @@ function renderActionBadge(action: string) {
           <CheckCircleIcon size={14} color={COLORS.green} />
         </span>
       );
-    case 'unlocked':
+    case 'reopened_visit':
       return (
         <span
           style={{
@@ -131,7 +179,6 @@ function renderActionBadge(action: string) {
           <UnlockIcon size={14} color={COLORS.amber} />
         </span>
       );
-    case 'plan_uploaded':
     default:
       return (
         <span
@@ -186,10 +233,10 @@ export const FeedScreen: React.FC<Props> = ({
     }
   };
   const [searchQuery, setSearchQuery] = useState('');
-  const [actionFilter, setActionFilter] = usePersistedState<ActionFilterType>(
-    `filters_feed_action_${userId}`,
+  const [kindFilter, setKindFilter] = usePersistedState<ActivityKind | 'all'>(
+    `filters_feed_kind_${userId}`,
     'all',
-    ACTION_FILTERS.map((f) => f.key)
+    ['all', ...ACTIVITY_KINDS.map((k) => k.key)]
   );
   const [centerFilter, setCenterFilter] = usePersistedState<string>(`filters_feed_center_${userId}`, 'الكل');
 
@@ -204,35 +251,31 @@ export const FeedScreen: React.FC<Props> = ({
     return Array.from(centers).sort();
   }, [feed]);
 
-  // Filter feed based on search query, action type, and center
-  const filteredFeed = useMemo(() => {
+  // City + search first, so the count beside each activity kind matches what picking it will show
+  const scopedFeed = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return feed.filter((item) => {
-      // Action type filter
-      if (actionFilter !== 'all' && item.action !== actionFilter) {
-        return false;
-      }
-
-      // Center filter
-      if (centerFilter !== 'الكل' && item.center !== centerFilter) {
-        return false;
-      }
-
-      // Search query filter (matches worker_name, summary, or center)
-      if (q) {
-        const matchesWorker = item.worker_name && item.worker_name.toLowerCase().includes(q);
-        const matchesSummary = item.summary && item.summary.toLowerCase().includes(q);
-        const matchesCenter = item.center && item.center.toLowerCase().includes(q);
-        if (!matchesWorker && !matchesSummary && !matchesCenter) {
-          return false;
-        }
-      }
-
-      return true;
+      if (centerFilter !== 'الكل' && item.center !== centerFilter) return false;
+      if (!q) return true;
+      return [item.worker_name, item.summary, item.center].some((v) => v && v.toLowerCase().includes(q));
     });
-  }, [feed, searchQuery, actionFilter, centerFilter]);
+  }, [feed, searchQuery, centerFilter]);
 
-  const hasActiveFilters = searchQuery.trim() !== '' || actionFilter !== 'all' || centerFilter !== 'الكل';
+  const kindCounts = useMemo(() => {
+    const counts: Partial<Record<ActivityKind, number>> = {};
+    scopedFeed.forEach((item) => {
+      const k = kindOf(item);
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    return counts;
+  }, [scopedFeed]);
+
+  const filteredFeed = useMemo(
+    () => (kindFilter === 'all' ? scopedFeed : scopedFeed.filter((item) => kindOf(item) === kindFilter)),
+    [scopedFeed, kindFilter]
+  );
+
+  const hasActiveFilters = searchQuery.trim() !== '' || kindFilter !== 'all' || centerFilter !== 'الكل';
 
   return (
     <div
@@ -353,15 +396,19 @@ export const FeedScreen: React.FC<Props> = ({
                 ...uniqueCenters.map((c) => ({ value: c, label: c, badge: feed.filter((i) => i.center === c).length })),
               ],
             },
+            {
+              key: 'kind',
+              label: 'النشاط',
+              value: kindFilter,
+              onChange: (v: string) => setKindFilter(v as ActivityKind | 'all'),
+              defaultValue: 'all',
+              options: [
+                { value: 'all', label: 'كل النشاط', badge: scopedFeed.length },
+                ...ACTIVITY_KINDS.map((k) => ({ value: k.key, label: k.label, badge: kindCounts[k.key] || 0 })),
+              ],
+            },
           ]}
           search={{ value: searchQuery, onChange: setSearchQuery, placeholder: 'ابحث باسم الموظف، المنشأة، أو الملاحظة...' }}
-          segmented={{
-            label: 'النشاط',
-            value: actionFilter,
-            onChange: (v) => setActionFilter(v as ActionFilterType),
-            defaultValue: 'all',
-            options: ACTION_FILTERS.map((f) => ({ value: f.key, label: f.label })),
-          }}
           resultText={hasActiveFilters ? `عرض ${filteredFeed.length} من ${feed.length} نشاط` : undefined}
         />
       </div>
@@ -400,7 +447,7 @@ export const FeedScreen: React.FC<Props> = ({
             type="button"
             onClick={() => {
               setSearchQuery('');
-              setActionFilter('all');
+              setKindFilter('all');
               setCenterFilter('الكل');
             }}
             style={{
@@ -421,6 +468,7 @@ export const FeedScreen: React.FC<Props> = ({
       ) : (
         filteredFeed.map((item) => {
           const hasFacility = Boolean(item.facility_id);
+          const kind = kindOf(item);
           return (
             <div
               key={item.id}
@@ -484,7 +532,7 @@ export const FeedScreen: React.FC<Props> = ({
                   <span style={{ fontSize: '13px', fontWeight: '800', color: COLORS.ink }}>
                     {item.worker_name}
                   </span>
-                  {renderActionBadge(item.action)}
+                  {renderActionBadge(kind)}
                   {isAdmin && (
                     <button
                       type="button"
@@ -536,6 +584,9 @@ export const FeedScreen: React.FC<Props> = ({
               )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
+                <span style={{ fontSize: '11px', fontWeight: '800', color: '#475569', backgroundColor: '#F1F5F9', padding: '2px 8px', borderRadius: '8px' }}>
+                  {KIND_LABELS[kind]}
+                </span>
                 {item.center && (
                   <span style={{ fontSize: '11px', color: COLORS.muted }}>
                     المركز: {item.center}
@@ -555,7 +606,7 @@ export const FeedScreen: React.FC<Props> = ({
                     {item.action === 'completed' ? (
                       <>
                         <ClipboardListIcon size={14} color={COLORS.green} />
-                        <span>عرض تفاصيل المعاينة والعينات</span>
+                        <span>{kind === 'inspected' ? 'عرض تفاصيل المعاينة والعينات' : 'عرض تفاصيل الزيارة'}</span>
                       </>
                     ) : (
                       <>
