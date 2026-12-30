@@ -1,6 +1,7 @@
-// «المطابقة»: which inspections need the admin's decision, and why.
-// A sample is suspect when its reading is outside the sewer discharge limits; an inspection is suspect
-// when the worker recorded a violation. The checklist alone does not count (most places answer «لا» to something).
+// «المطابقة»: what in an inspection counts against each sample.
+// A sample is suspect when its reading is outside the sewer discharge limits, or when the worker recorded a
+// violation on the inspection (then every sample of it is). The checklist alone does not count (most places
+// answer «لا» to something). The admin's decision overrides either way.
 const C = require('../constants');
 
 function sampleReasons(s) {
@@ -14,13 +15,15 @@ function sampleReasons(s) {
   return out;
 }
 
-// Returns null when nothing about the inspection needs a decision
-function suspectInspection(violationLevel, samples) {
-  const flagged = samples.map((s) => ({ ...s, reasons: sampleReasons(s) }));
+function reviewInspection(violationLevel, samples) {
   const level = violationLevel && violationLevel !== 'none' ? violationLevel : 'none';
-  if (level === 'none' && !flagged.some((s) => s.reasons.length)) return null;
-  // with a recorded violation every sample is up for decision; otherwise only the out-of-range ones
-  return { level, samples: level === 'none' ? flagged.filter((s) => s.reasons.length) : flagged };
+  return {
+    level,
+    samples: samples.map((s) => {
+      const reasons = sampleReasons(s);
+      return { ...s, reasons, suspect: level !== 'none' || reasons.length > 0 };
+    }),
+  };
 }
 
-module.exports = { suspectInspection, sampleReasons };
+module.exports = { reviewInspection, sampleReasons };

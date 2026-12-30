@@ -135,7 +135,7 @@ export interface ActivityItem {
 
 export type ConformityVerdict = 'conforming' | 'non_conforming';
 
-/** معاينة محتاجة قرار مطابقة من الأدمن */
+/** عينات معاينة واحدة في صفحة المطابقة */
 export interface ConformityItem {
   id: string;
   facility_id: string;
@@ -148,7 +148,7 @@ export interface ConformityItem {
   created_at: string;
   violation_level: ViolationLevel;
   notes: string;
-  samples: (SampleItem & { reasons: string[]; review: { verdict: ConformityVerdict; by: string; at: string } | null })[];
+  samples: (SampleItem & { reasons: string[]; suspect: boolean; review: { verdict: ConformityVerdict; by: string; at: string } | null })[];
 }
 
 export interface PlanStats {

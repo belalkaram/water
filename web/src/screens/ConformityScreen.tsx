@@ -2,11 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { COLORS } from '../theme';
 import { LEVEL_LABELS, formatYmd } from '../constants';
+import { FilterBar } from '../components/FilterBar';
 import type { ConformityItem, ConformityVerdict } from '../types';
 
-type Filter = 'pending' | 'non_conforming' | 'conforming';
+type State = 'pending' | 'non_conforming' | 'conforming';
+type Filter = 'all' | State;
 
 const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'الكل' },
   { key: 'pending', label: 'محتاجة قرار' },
   { key: 'non_conforming', label: 'غير مطابقة' },
   { key: 'conforming', label: 'مطابقة' },
@@ -17,12 +20,15 @@ const VERDICTS: { key: ConformityVerdict; label: string; color: string }[] = [
   { key: 'conforming', label: 'مطابقة', color: COLORS.green },
 ];
 
-const stateOf = (s: ConformityItem['samples'][number]): Filter => s.review?.verdict || 'pending';
+// the admin's decision wins; without one, a sample with nothing against it counts as conforming
+const stateOf = (s: ConformityItem['samples'][number]): State => s.review?.verdict || (s.suspect ? 'pending' : 'conforming');
 
-/** «المطابقة» (admin only): the admin decides whether each suspect sample really is non-conforming */
+/** «المطابقة» (admin only): the samples of every inspection, and whether each one is conforming */
 export const ConformityScreen: React.FC = () => {
   const [items, setItems] = useState<ConformityItem[]>([]);
-  const [filter, setFilter] = useState<Filter>('pending');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [center, setCenter] = useState('الكل');
+  const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
@@ -56,10 +62,15 @@ export const ConformityScreen: React.FC = () => {
     }
   };
 
-  const count = (f: Filter) => items.reduce((n, x) => n + x.samples.filter((s) => stateOf(s) === f).length, 0);
-  const shown = items
-    .map((x) => ({ ...x, samples: x.samples.filter((s) => stateOf(s) === filter) }))
+  const q = search.trim().toLowerCase();
+  const matching = items.filter((x) => !q || [x.facility_name, x.facility_code, x.worker_name].some((v) => (v || '').toLowerCase().includes(q)));
+  const scoped = center === 'الكل' ? matching : matching.filter((x) => x.center === center);
+  const count = (f: Filter) => scoped.reduce((n, x) => n + x.samples.filter((s) => f === 'all' || stateOf(s) === f).length, 0);
+  const shown = scoped
+    .map((x) => ({ ...x, samples: x.samples.filter((s) => filter === 'all' || stateOf(s) === filter) }))
     .filter((x) => x.samples.length);
+  const centers = Array.from(new Set(items.map((x) => x.center))).sort();
+  const samplesIn = (list: ConformityItem[]) => list.reduce((n, x) => n + x.samples.length, 0);
 
   return (
     <div
@@ -73,20 +84,30 @@ export const ConformityScreen: React.FC = () => {
         </button>
       </div>
 
-      <div className="fb-seg" style={{ flexShrink: 0 }} role="radiogroup" aria-label="حالة المطابقة">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            role="radio"
-            aria-checked={filter === f.key}
-            className={`fb-seg-btn${filter === f.key ? ' fb-seg-on' : ''}`}
-            onClick={() => setFilter(f.key)}
-          >
-            <span className="fb-seg-label">{f.label}</span>
-            <span className="fb-seg-badge">{count(f.key)}</span>
-          </button>
-        ))}
+      <div
+        style={{ backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}`, borderRadius: '16px', padding: '12px', flexShrink: 0 }}
+      >
+        <FilterBar
+          dropdowns={[{
+            key: 'center',
+            label: 'المدينة',
+            value: center,
+            onChange: setCenter,
+            defaultValue: 'الكل',
+            options: [
+              { value: 'الكل', label: 'كل المدن', badge: samplesIn(matching) },
+              ...centers.map((c) => ({ value: c, label: c, badge: samplesIn(matching.filter((x) => x.center === c)) })),
+            ],
+          }]}
+          search={{ value: search, onChange: setSearch, placeholder: 'ابحث باسم المنشأة، الكود، أو الموظف...' }}
+          segmented={{
+            label: 'المطابقة',
+            value: filter,
+            onChange: (v) => setFilter(v as Filter),
+            defaultValue: 'all',
+            options: FILTERS.map((f) => ({ value: f.key, label: f.label, badge: count(f.key) })),
+          }}
+        />
       </div>
 
       {error && <div style={{ color: COLORS.red, fontSize: '12px' }}>{error}</div>}
@@ -124,14 +145,15 @@ export const ConformityScreen: React.FC = () => {
                 ))}
                 <div style={{ display: 'flex', gap: '6px', marginTop: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                   {VERDICTS.map((v) => {
-                    const on = s.review?.verdict === v.key;
+                    const chosen = s.review?.verdict === v.key;
+                    const on = stateOf(s) === v.key;
                     return (
                       <button
                         key={v.key}
                         type="button"
                         aria-pressed={on}
                         disabled={busy === `${item.id}:${s.id}`}
-                        onClick={() => decide(item, s.id, on ? null : v.key)}
+                        onClick={() => decide(item, s.id, chosen ? null : v.key)}
                         style={{
                           padding: '7px 16px', borderRadius: '8px', fontSize: '12px', fontWeight: '800',
                           border: `1.5px solid ${v.color}`, backgroundColor: on ? v.color : 'transparent', color: on ? '#FFFFFF' : v.color,
@@ -141,7 +163,9 @@ export const ConformityScreen: React.FC = () => {
                       </button>
                     );
                   })}
-                  {s.review && <span style={{ fontSize: '11px', color: COLORS.muted }}>قرار {s.review.by}</span>}
+                  <span style={{ fontSize: '11px', color: COLORS.muted }}>
+                    {s.review ? `قرار ${s.review.by}` : s.suspect ? '' : 'تلقائي — مفيش ملاحظات'}
+                  </span>
                 </div>
               </div>
             ))}

@@ -4,6 +4,7 @@ import { COLORS } from '../theme';
 import type { ActivityItem, MonthlyPlan } from '../types';
 import { api } from '../api';
 import { FilterBar } from '../components/FilterBar';
+import { BottomSheet } from '../components/BottomSheet';
 import { usePersistedState } from '../utils/usePersistedState';
 import {
   CarIcon,
@@ -207,24 +208,58 @@ function renderActionBadge(kind: ActivityKind) {
   }
 }
 
+const choiceStyle: React.CSSProperties = {
+  display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start', textAlign: 'right',
+  padding: '12px', borderRadius: '12px', backgroundColor: 'transparent', fontSize: '13px',
+};
+const choiceHint: React.CSSProperties = { fontSize: '11px', color: COLORS.muted };
+
 export const FeedScreen: React.FC<Props> = ({
   feed, onRefresh, refreshing, loading = false, onSelectFacilityId, onResumeInspection, userId, isAdmin = false, plans, selectedPlanId, onSelectPlan,
 }) => {
   const [busy, setBusy] = useState(false);
   const planLabel = plans.find((p) => p.id === selectedPlanId)?.month_label || 'هذه الخطة';
 
-  // Admin: delete one entry / all entries of the selected plan (removed for every employee)
-  const deleteItem = async (item: ActivityItem) => {
-    if (!window.confirm(`حذف هذا السطر من سجل النشاط؟ المعاينة نفسها هتفضل في الخطة.
+  // Admin: delete one entry / all entries of the selected plan (removed for every employee).
+  // An entry that records a visit asks first: only the line, or the visit too (the place goes back to the plan).
+  const [pendingDelete, setPendingDelete] = useState<ActivityItem | null>(null);
 
-«${item.summary}»`)) return;
+  const removeLine = async (item: ActivityItem) => {
+    setBusy(true);
     try {
       await api.deleteFeedItem(item.id);
+      setPendingDelete(null);
       onRefresh();
     } catch (err: any) {
       alert('تعذر الحذف: ' + err.message);
+    } finally {
+      setBusy(false);
     }
   };
+
+  const removeVisit = async (item: ActivityItem) => {
+    if (!window.confirm('مسح المعاينة نهائي: كل زيارات المنشأة دي في الخطة دي (بعيناتها وزيارات المتابعة) وكل سطورها في السجل هتتمسح. تأكيد؟')) return;
+    setBusy(true);
+    try {
+      await api.resetFacility('', item.facility_id!, 'wipe');
+      setPendingDelete(null);
+      onRefresh();
+      alert('اتمسحت المعاينة، والمنشأة رجعت للخطة كأنها لسه ما اتعاينتش.');
+    } catch (err: any) {
+      alert('تعذر مسح المعاينة: ' + err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteItem = (item: ActivityItem) => {
+    if (item.facility_id && (item.action === 'completed' || item.action === 'visit_added')) {
+      setPendingDelete(item);
+    } else if (window.confirm(`حذف هذا السطر من سجل النشاط؟\n\n«${item.summary}»`)) {
+      removeLine(item);
+    }
+  };
+
   const clearPlanFeed = async () => {
     if (!selectedPlanId || feed.length === 0) return;
     if (!window.confirm(`حذف كل نشاط ${planLabel} (${feed.length} نشاط) نهائياً؟
@@ -636,6 +671,36 @@ export const FeedScreen: React.FC<Props> = ({
           );
         })
       )}
+
+      <BottomSheet isOpen={pendingDelete !== null} onClose={() => !busy && setPendingDelete(null)}>
+        {pendingDelete && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', direction: 'rtl' }}>
+            <h3 style={{ fontSize: '15px', fontWeight: '800', color: COLORS.ink, margin: 0 }}>تحذف إيه؟</h3>
+            <p style={{ fontSize: '12px', color: COLORS.muted, margin: 0 }}>«{pendingDelete.summary}»</p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => removeLine(pendingDelete)}
+              style={{ ...choiceStyle, border: `1.5px solid ${COLORS.border}`, color: COLORS.ink }}
+            >
+              <strong>السطر من سجل النشاط بس</strong>
+              <span style={choiceHint}>المعاينة تفضل في الخطة زي ما هي.</span>
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => removeVisit(pendingDelete)}
+              style={{ ...choiceStyle, border: `1.5px solid ${COLORS.red}`, color: COLORS.red }}
+            >
+              <strong>امسح المعاينة ورجّع المنشأة للخطة</strong>
+              <span style={choiceHint}>ترجع «متاح» كأنها لسه ما اتعاينتش.</span>
+            </button>
+            <button type="button" disabled={busy} onClick={() => setPendingDelete(null)} style={{ padding: '10px', fontSize: '13px', fontWeight: '700', color: COLORS.muted }}>
+              إلغاء
+            </button>
+          </div>
+        )}
+      </BottomSheet>
     </div>
   );
 };

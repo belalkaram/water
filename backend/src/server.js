@@ -17,7 +17,7 @@ const {
 } = require('./utils/monthlyPlan');
 const { visitMonthRow } = require('./utils/visitMonthRow');
 const { firstVisitCodes } = require('./utils/firstVisit');
-const { suspectInspection } = require('./utils/conformity');
+const { reviewInspection } = require('./utils/conformity');
 const { CLOSED_FOR_GOOD, closeForGood, reopen } = require('./utils/closure');
 const { CODE_PREFIXES, lastCodeNumber, codeError } = require('./utils/facilityCode');
 const { buildPlanReport, buildPlanWorkbook, buildEstablishmentsWorkbook, reportFileName } = require('./utils/planExport');
@@ -1582,7 +1582,7 @@ app.post('/api/conflicts/:id/resolve', authMiddleware, adminOnly, async (req, re
   } catch (err) { next(err); }
 });
 
-// «المطابقة» (admin): inspections with a recorded violation or an out-of-range sample, and the decision on each sample
+// «المطابقة» (admin): the samples of every inspection, what counts against each, and the decision on it
 app.get('/api/conformity', authMiddleware, adminOnly, async (req, res, next) => {
   try {
     const rows = await queryAll(
@@ -1594,13 +1594,13 @@ app.get('/api/conformity', authMiddleware, adminOnly, async (req, res, next) => 
     );
     const items = [];
     for (const { samples_json, review_json, violation_level, ...row } of rows) {
-      const suspect = suspectInspection(violation_level, JSON.parse(samples_json || '[]'));
-      if (!suspect) continue;
+      const { level, samples } = reviewInspection(violation_level, JSON.parse(samples_json || '[]'));
+      if (!samples.length) continue;
       const reviews = JSON.parse(review_json || '{}');
       items.push({
         ...row,
-        violation_level: suspect.level,
-        samples: suspect.samples.map((s) => ({ ...s, review: reviews[s.id] || null })),
+        violation_level: level,
+        samples: samples.map((s) => ({ ...s, review: reviews[s.id] || null })),
       });
     }
     res.json({ items });
