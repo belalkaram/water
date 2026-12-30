@@ -20,7 +20,7 @@ const VERDICTS: { key: ConformityVerdict; label: string; color: string }[] = [
 const stateOf = (s: ConformityItem['samples'][number]): Filter => s.review?.verdict || 'pending';
 
 /** «المطابقة» (admin only): the admin decides whether each suspect sample really is non-conforming */
-export const ConformityPanel: React.FC = () => {
+export const ConformityScreen: React.FC = () => {
   const [items, setItems] = useState<ConformityItem[]>([]);
   const [filter, setFilter] = useState<Filter>('pending');
   const [error, setError] = useState('');
@@ -62,20 +62,18 @@ export const ConformityPanel: React.FC = () => {
     .filter((x) => x.samples.length);
 
   return (
-    <section
-      style={{
-        backgroundColor: COLORS.surface, border: `1px solid ${COLORS.border}`, borderRadius: '16px', padding: '14px',
-        display: 'flex', flexDirection: 'column', gap: '10px', flexShrink: 0,
-      }}
+    <div
+      className="scroll-container screen"
+      style={{ flex: 1, padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px', paddingBottom: '80px' }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h3 style={{ fontSize: '15px', fontWeight: '800', color: COLORS.ink }}>المطابقة</h3>
+        <h2 style={{ fontSize: '17px', fontWeight: '800', color: COLORS.ink }}>المطابقة</h2>
         <button type="button" onClick={load} style={{ fontSize: '12px', fontWeight: '700', color: COLORS.primary }}>
           تحديث
         </button>
       </div>
 
-      <div className="fb-seg" role="radiogroup" aria-label="حالة المطابقة">
+      <div className="fb-seg" style={{ flexShrink: 0 }} role="radiogroup" aria-label="حالة المطابقة">
         {FILTERS.map((f) => (
           <button
             key={f.key}
@@ -98,9 +96,9 @@ export const ConformityPanel: React.FC = () => {
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '60vh', overflowY: 'auto' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {shown.map((item) => (
-          <div key={item.id} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '12px', padding: '10px', backgroundColor: COLORS.bg }}>
+          <div key={item.id} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '12px', padding: '10px', backgroundColor: COLORS.surface, flexShrink: 0 }}>
             <div style={{ fontSize: '14px', fontWeight: '800', color: COLORS.ink }}>
               {item.facility_name} <span style={{ fontSize: '12px', color: COLORS.muted }}>({item.facility_code})</span>
             </div>
@@ -150,6 +148,6 @@ export const ConformityPanel: React.FC = () => {
           </div>
         ))}
       </div>
-    </section>
+    </div>
   );
 };

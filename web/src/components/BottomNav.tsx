@@ -1,9 +1,9 @@
 import React from 'react';
 import { COLORS } from '../theme';
 import type { UserRole } from '../types';
-import { ClipboardListIcon, MessageSquareIcon, SettingsIcon } from './Icons';
+import { CheckCircleIcon, ClipboardListIcon, MessageSquareIcon, SettingsIcon } from './Icons';
 
-export type TabType = 'plan' | 'feed' | 'admin';
+export type TabType = 'plan' | 'feed' | 'conformity' | 'admin';
 
 interface Props {
   currentTab: TabType;
@@ -22,6 +22,7 @@ type TabDef = {
 const TABS: TabDef[] = [
   { key: 'plan', label: 'الخطة', Icon: ClipboardListIcon },
   { key: 'feed', label: 'نشاط الفريق', Icon: MessageSquareIcon },
+  { key: 'conformity', label: 'المطابقة', Icon: CheckCircleIcon, adminOnly: true },
   { key: 'admin', label: 'الإدارة', Icon: SettingsIcon, adminOnly: true },
 ];
 

@@ -1,7 +1,7 @@
 // Every page has its own address, so a refresh, the browser's back button or a shared link
 // lands on the same page:
 //   /login
-//   /plan                      /feed                      /admin
+//   /plan                      /feed                      /conformity                /admin
 //   /plan/establishments       /admin/establishments      (عرض المنشآت)
 //   /plan/facility/<id>        /feed/facility/<id>        /admin/facility/<id>   (تفاصيل منشأة)
 //   /plan/facility/<id>/inspect                                                   (فورم المعاينة)
@@ -16,7 +16,7 @@ export interface Route {
   login: boolean;
 }
 
-const TABS: TabType[] = ['plan', 'feed', 'admin'];
+const TABS: TabType[] = ['plan', 'feed', 'conformity', 'admin'];
 
 export function parseRoute(pathname: string): Route {
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);

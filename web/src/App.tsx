@@ -15,6 +15,7 @@ import { InspectionForm } from './components/InspectionForm';
 import { LoginScreen } from './screens/LoginScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { FeedScreen } from './screens/FeedScreen';
+import { ConformityScreen } from './screens/ConformityScreen';
 import { AdminScreen } from './screens/AdminScreen';
 import { removeCookie } from './utils/cookies';
 
@@ -38,7 +39,8 @@ export default function App() {
 
   // The page shown comes from the address bar: every page has its own URL (see router.ts)
   const route = useRoute();
-  const tab: TabType = route.tab === 'admin' && user?.role !== 'admin' ? 'plan' : route.tab;
+  const adminTab = route.tab === 'admin' || route.tab === 'conformity';
+  const tab: TabType = adminTab && user?.role !== 'admin' ? 'plan' : route.tab;
   const setTab = (t: TabType) => navigate(routePath({ tab: t }));
   const [plans, setPlans] = useState<MonthlyPlan[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
@@ -413,7 +415,7 @@ export default function App() {
         // ignore
       }
       navigate(next === '/login' ? '/plan' : next, { replace: true });
-    } else if (route.tab === 'admin' && user.role !== 'admin') {
+    } else if (adminTab && user.role !== 'admin') {
       navigate('/plan', { replace: true });
     } else if (window.location.pathname === '/') {
       navigate('/plan', { replace: true });
@@ -488,6 +490,8 @@ export default function App() {
           onSelectPlan={selectPlan}
         />
       )}
+
+      {tab === 'conformity' && user.role === 'admin' && <ConformityScreen />}
 
       {tab === 'admin' && user.role === 'admin' && (
         <AdminScreen

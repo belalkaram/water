@@ -7,7 +7,6 @@ import { api } from '../api';
 import { WorkersPanel } from '../components/WorkersPanel';
 import { MonthlyPlanPanel } from '../components/MonthlyPlanPanel';
 import { DataManagementPanel } from '../components/DataManagementPanel';
-import { ConformityPanel } from '../components/ConformityPanel';
 import { ExportButtons } from '../components/ExportButtons';
 import {
   AlertTriangleIcon,
@@ -473,8 +472,6 @@ export const AdminScreen: React.FC<Props> = ({ user, facilities, planId, onRefre
           </>
         )}
       </div>
-
-      <ConformityPanel />
 
       {/* Duplicate / Conflict Inspections */}
       {conflicts.length > 0 && (
