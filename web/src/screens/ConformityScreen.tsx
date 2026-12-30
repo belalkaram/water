@@ -23,8 +23,13 @@ const VERDICTS: { key: ConformityVerdict; label: string; color: string }[] = [
 // the admin's decision wins; without one, a sample with nothing against it counts as conforming
 const stateOf = (s: ConformityItem['samples'][number]): State => s.review?.verdict || (s.suspect ? 'pending' : 'conforming');
 
-// month of the visit itself, as YYYY-MM
-const monthOf = (x: ConformityItem) => (x.visit_date || x.created_at).slice(0, 7);
+// month of the visit itself, as YYYY-MM. The months start at December 2026 (the owner's data reset):
+// the few visits dated just before it belong to the December plan and are counted there.
+const FIRST_MONTH = '2026-12';
+const monthOf = (x: ConformityItem) => {
+  const ym = (x.visit_date || x.created_at).slice(0, 7);
+  return ym < FIRST_MONTH ? FIRST_MONTH : ym;
+};
 const monthLabel = (ym: string) => new Date(`${ym}-01T12:00:00`).toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
 
 /** «المطابقة» (admin only): the samples of every inspection, and whether each one is conforming */
