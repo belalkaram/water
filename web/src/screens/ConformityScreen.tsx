@@ -23,11 +23,16 @@ const VERDICTS: { key: ConformityVerdict; label: string; color: string }[] = [
 // the admin's decision wins; without one, a sample with nothing against it counts as conforming
 const stateOf = (s: ConformityItem['samples'][number]): State => s.review?.verdict || (s.suspect ? 'pending' : 'conforming');
 
+// month of the visit itself, as YYYY-MM
+const monthOf = (x: ConformityItem) => (x.visit_date || x.created_at).slice(0, 7);
+const monthLabel = (ym: string) => new Date(`${ym}-01T12:00:00`).toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
+
 /** «المطابقة» (admin only): the samples of every inspection, and whether each one is conforming */
 export const ConformityScreen: React.FC = () => {
   const [items, setItems] = useState<ConformityItem[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
   const [center, setCenter] = useState('الكل');
+  const [month, setMonth] = useState('all');
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -64,7 +69,10 @@ export const ConformityScreen: React.FC = () => {
 
   const q = search.trim().toLowerCase();
   const matching = items.filter((x) => !q || [x.facility_name, x.facility_code, x.worker_name].some((v) => (v || '').toLowerCase().includes(q)));
-  const scoped = center === 'الكل' ? matching : matching.filter((x) => x.center === center);
+  const inMonth = (x: ConformityItem) => month === 'all' || monthOf(x) === month;
+  const inCenter = (x: ConformityItem) => center === 'الكل' || x.center === center;
+  const scoped = matching.filter((x) => inMonth(x) && inCenter(x));
+  const months = Array.from(new Set(items.map(monthOf))).sort().reverse();
   const count = (f: Filter) => scoped.reduce((n, x) => n + x.samples.filter((s) => f === 'all' || stateOf(s) === f).length, 0);
   const shown = scoped
     .map((x) => ({ ...x, samples: x.samples.filter((s) => filter === 'all' || stateOf(s) === filter) }))
@@ -89,14 +97,24 @@ export const ConformityScreen: React.FC = () => {
       >
         <FilterBar
           dropdowns={[{
+            key: 'month',
+            label: 'الشهر',
+            value: month,
+            onChange: setMonth,
+            defaultValue: 'all',
+            options: [
+              { value: 'all', label: 'كل الشهور', badge: samplesIn(matching.filter(inCenter)) },
+              ...months.map((m) => ({ value: m, label: monthLabel(m), badge: samplesIn(matching.filter((x) => inCenter(x) && monthOf(x) === m)) })),
+            ],
+          }, {
             key: 'center',
             label: 'المدينة',
             value: center,
             onChange: setCenter,
             defaultValue: 'الكل',
             options: [
-              { value: 'الكل', label: 'كل المدن', badge: samplesIn(matching) },
-              ...centers.map((c) => ({ value: c, label: c, badge: samplesIn(matching.filter((x) => x.center === c)) })),
+              { value: 'الكل', label: 'كل المدن', badge: samplesIn(matching.filter(inMonth)) },
+              ...centers.map((c) => ({ value: c, label: c, badge: samplesIn(matching.filter((x) => inMonth(x) && x.center === c)) })),
             ],
           }]}
           search={{ value: search, onChange: setSearch, placeholder: 'ابحث باسم المنشأة، الكود، أو الموظف...' }}
