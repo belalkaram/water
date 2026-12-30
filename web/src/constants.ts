@@ -51,15 +51,15 @@ export function suggestViolationLevel(compliance: Record<string, ComplianceAnswe
 }
 
 export const LEVEL_COLORS: Record<ViolationLevel, { bg: string; fg: string }> = {
-  none: { bg: '#E9F6E5', fg: '#4FA336' },
-  minor: { bg: '#FEF3C7', fg: '#D97706' },
-  major: { bg: '#FFEDD5', fg: '#C2410C' },
-  critical: { bg: '#FEE2E2', fg: '#DC2626' },
+  none: { bg: 'var(--bg-e9f6e5)', fg: 'var(--fg-4fa336)' },
+  minor: { bg: 'var(--bg-fef3c7)', fg: 'var(--fg-d97706)' },
+  major: { bg: 'var(--bg-ffedd5)', fg: 'var(--fg-c2410c)' },
+  critical: { bg: 'var(--bg-fee2e2)', fg: '#DC2626' },
 };
 
 // المدن الرسمية فقط (أسماء ملفات الإكسيل) — تطابق backend/src/constants.js
 // Inspections in these cities never capture the phone's location
-export const NO_GPS_CENTERS = ['شبين الكوم', 'قويسنا', 'قويسنا المنطقة الصناعية'];
+export const NO_GPS_CENTERS = ['شبين الكوم', 'قويسنا', 'قويسنا المنطقة الصناعية', 'منوف'];
 
 export const OFFICIAL_CENTERS = [
   'أشمون', 'الباجور', 'الشهداء', 'بركة السبع', 'تلا',

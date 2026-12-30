@@ -5,6 +5,7 @@ import '@fontsource/cairo/400.css';
 import '@fontsource/cairo/600.css';
 import '@fontsource/cairo/700.css';
 import '@fontsource/cairo/800.css';
+import './themes.css';
 import './index.css';
 import './components/pickers/pickers.css';
 

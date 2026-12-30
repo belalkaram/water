@@ -1,6 +1,6 @@
 import { saveAuthForWorker } from './offline/sync';
 import { fileNameFromDisposition } from './utils/fileDelivery';
-import type { ActivityItem, Establishment, ConflictItem, Facility, MonthlyPlan, NewFacilityInput, PlanReport, PlanStats, User } from './types';
+import type { ActivityItem, ConformityItem, ConformityVerdict, Establishment, ConflictItem, Facility, MonthlyPlan, NewFacilityInput, PlanReport, PlanStats, User } from './types';
 
 // Trailing slashes are stripped: «https://host/» + «/api/...» would give «//api», which Vercel
 // answers with a redirect — and browsers refuse redirects on CORS preflight requests.
@@ -208,6 +208,11 @@ export const api = {
 
   resolveConflict: (code: string, id: string, decision: 'discard' | 'replace') =>
     request(`/api/conflicts/${id}/resolve`, { method: 'POST', body: JSON.stringify({ decision }) }, code),
+
+  getConformity: (): Promise<{ items: ConformityItem[] }> => request('/api/conformity', { method: 'GET' }),
+
+  setConformity: (inspectionId: string, sampleId: string, verdict: ConformityVerdict | null) =>
+    request(`/api/conformity/${inspectionId}`, { method: 'POST', body: JSON.stringify({ sample_id: sampleId, verdict }) }),
 
   /** Styled Excel of the plan (admin: all cities, worker: own cities only) */
   exportUrl: (code: string, planId: string, center?: string) => {

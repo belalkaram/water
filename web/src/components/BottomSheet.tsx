@@ -113,7 +113,7 @@ export const BottomSheet: React.FC<Props> = ({ isOpen, onClose, children }) => {
               width: '44px',
               height: '5px',
               borderRadius: '3px',
-              backgroundColor: '#CBD5E1',
+              backgroundColor: 'var(--bg-cbd5e1)',
             }}
           />
         </div>

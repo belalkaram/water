@@ -1,5 +1,6 @@
 const {
   VISIT_OUTCOMES, VIOLATION_LEVELS, COMPLIANCE_ANSWERS, COMPLIANCE_KEYS, VISIT_DATE_MAX_AGE_DAYS,
+  NO_GPS_CENTERS,
 } = require('../constants');
 
 // Local (Egypt) calendar date as YYYY-MM-DD
@@ -40,7 +41,8 @@ function cleanNumberOrNull(v) {
 
 // Validates + normalizes an inspection payload coming from the app (online or from the sync queue).
 // Returns { ok: true, value } or { ok: false, error }.
-function normalizePayload(body, facility, { recordedAt } = {}) {
+function normalizePayload(body, facility, { recordedAt, user } = {}) {
+  const noGps = NO_GPS_CENTERS.includes(facility.center) || user?.home_center === 'منوف';
   const outcome = VISIT_OUTCOMES.includes(body.visit_outcome) ? body.visit_outcome : 'inspected';
   const notes = cleanText(body.notes, 2000);
 
@@ -92,6 +94,8 @@ function normalizePayload(body, facility, { recordedAt } = {}) {
     value: {
       client_id: cleanText(body.client_id, 80),
       visit_outcome: outcome,
+      // «زيارة متابعة» for a place that is already inspected
+      followup: body.followup === true,
       samples,
       notes,
       compliance,
@@ -99,9 +103,9 @@ function normalizePayload(body, facility, { recordedAt } = {}) {
       representative_name: cleanText(body.representative_name, 120),
       representative_phone: cleanText(body.representative_phone, 30),
       visit_date: visitDate,
-      gps_lat: cleanNumberOrNull(body.gps_lat),
-      gps_lng: cleanNumberOrNull(body.gps_lng),
-      gps_accuracy: cleanNumberOrNull(body.gps_accuracy),
+      gps_lat: noGps ? null : cleanNumberOrNull(body.gps_lat),
+      gps_lng: noGps ? null : cleanNumberOrNull(body.gps_lng),
+      gps_accuracy: noGps ? null : cleanNumberOrNull(body.gps_accuracy),
       signature_base64: typeof body.signature_base64 === 'string' ? body.signature_base64 : '',
     },
   };
@@ -123,6 +127,8 @@ function hydrateInspection(row) {
     visit_date: row.visit_date || String(row.created_at || '').slice(0, 10),
     followup_required: undefined,
     followup_date: undefined,
+    // the admin's conformity decisions stay in the admin section
+    review_json: undefined,
   };
 }
 

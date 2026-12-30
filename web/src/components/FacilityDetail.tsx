@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ACTIVITY_TYPES, OFFICIAL_CENTERS, formatYmd } from '../constants';
 import { COLORS } from '../theme';
-import type { Facility, User } from '../types';
+import type { Facility, Inspection, User } from '../types';
 import { COMPLIANCE_ITEMS, LEVEL_COLORS, LEVEL_LABELS, OUTCOME_LABELS } from '../constants';
 import {
   CarIcon,
@@ -32,6 +32,187 @@ interface Props {
   onFacilityUpdated?: (updated: Facility) => void;
   onFacilityDeleted?: (id: string) => void;
 }
+
+const InspectionDetails: React.FC<{ inspection: Inspection; openGps: (lat: number, lng: number) => void }> = ({ inspection, openGps }) => (
+        <div
+          style={{
+            backgroundColor: COLORS.bg,
+            borderRadius: '12px',
+            padding: '12px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+            border: `1px solid ${COLORS.border}`,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: COLORS.surface,
+              padding: '8px 10px',
+              borderRadius: '8px',
+              fontSize: '13px',
+              fontWeight: '700',
+              color: COLORS.ink,
+              border: `1px solid ${COLORS.border}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '6px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <CheckCircleIcon size={16} color={COLORS.green} />
+              <span>
+                {OUTCOME_LABELS[inspection.visit_outcome || 'inspected']} — بواسطة{' '}
+                <strong>{inspection.worker_name}</strong>
+              </span>
+            </div>
+            {(inspection.visit_date || inspection.created_at) && (
+              <span style={{ fontSize: '11px', color: COLORS.muted, whiteSpace: 'nowrap' }}>
+                يوم المعاينة: {formatYmd(inspection.visit_date || inspection.created_at)}
+              </span>
+            )}
+          </div>
+
+          {(inspection.visit_outcome || 'inspected') === 'inspected' && (
+            <>
+              {inspection.samples?.length > 0 && (
+                <div style={{ marginTop: '4px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: '800', color: COLORS.primary, marginBottom: '4px' }}>
+                    العينات المسحوبة ({inspection.samples.length}):
+                  </div>
+                  {inspection.samples.map((s, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        fontSize: '12px',
+                        color: COLORS.ink,
+                        padding: '4px 0',
+                        borderBottom: `1px dashed ${COLORS.border}`,
+                      }}
+                    >
+                      • {s.code ? `${s.code} — ` : ''}
+                      <strong>{s.name}</strong> ({s.type}) × {s.count}
+                      {s.ph != null && ` • pH ${s.ph}`}
+                      {s.temperature != null && ` • ${s.temperature}°م`}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {inspection.violation_level && (
+                <div
+                  style={{
+                    fontSize: '13px',
+                    fontWeight: '800',
+                    color: LEVEL_COLORS[inspection.violation_level].fg,
+                    backgroundColor: LEVEL_COLORS[inspection.violation_level].bg,
+                    padding: '6px 10px',
+                    borderRadius: '8px',
+                    marginTop: '4px',
+                  }}
+                >
+                  مستوى المخالفة: {LEVEL_LABELS[inspection.violation_level]}
+                </div>
+              )}
+
+              {COMPLIANCE_ITEMS.filter((c) => inspection.compliance?.[c.key]).length > 0 && (
+                <div style={{ marginTop: '4px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: '800', color: COLORS.primary, marginBottom: '4px' }}>
+                    الاشتراطات:
+                  </div>
+                  {COMPLIANCE_ITEMS.filter((c) => inspection.compliance?.[c.key]).map((c) => {
+                    const ans = inspection.compliance![c.key];
+                    const isBad = ans === c.badAnswer;
+                    return (
+                      <div
+                        key={c.key}
+                        style={{
+                          fontSize: '12px',
+                          color: isBad ? COLORS.red : COLORS.ink,
+                          fontWeight: isBad ? '700' : '500',
+                          padding: '2px 0',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                        }}
+                      >
+                        {isBad ? (
+                          <XCircleIcon size={14} color={COLORS.red} style={{ flexShrink: 0 }} />
+                        ) : ans === 'na' ? (
+                          <span style={{ color: COLORS.muted }}>–</span>
+                        ) : (
+                          <CheckIcon size={14} color={COLORS.green} style={{ flexShrink: 0 }} />
+                        )}
+                        <span>{c.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+
+          {inspection.representative_name && (
+            <div style={{ fontSize: '12px', color: COLORS.ink }}>
+              ممثل المنشأة: <strong>{inspection.representative_name}</strong>
+              {inspection.representative_phone && ` (${inspection.representative_phone})`}
+            </div>
+          )}
+
+          {inspection.notes && (
+            <div style={{ fontSize: '12px', color: COLORS.ink, backgroundColor: 'var(--bg-ffffff)', padding: '8px', borderRadius: '8px', border: `1px solid ${COLORS.border}` }}>
+              ملاحظات: {inspection.notes}
+            </div>
+          )}
+
+
+          {inspection.gps_lat && inspection.gps_lng && (
+            <button
+              type="button"
+              onClick={() => openGps(inspection.gps_lat!, inspection.gps_lng!)}
+              style={{
+                fontSize: '12px',
+                color: COLORS.primary,
+                fontWeight: '700',
+                textAlign: 'right',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                marginTop: '4px',
+              }}
+            >
+              <MapPinIcon size={14} color={COLORS.primary} />
+              <span>GPS: {inspection.gps_lat}, {inspection.gps_lng} (عرض على الخريطة)</span>
+            </button>
+          )}
+
+          {inspection.signature_base64 && (
+            <div style={{ marginTop: '4px' }}>
+              <div style={{ fontSize: '12px', fontWeight: '800', color: COLORS.primary, marginBottom: '4px' }}>
+                توقيع ممثل المنشأة:
+              </div>
+              <div
+                style={{
+                  backgroundColor: 'white',
+                  border: `1px solid ${COLORS.border}`,
+                  borderRadius: '8px',
+                  padding: '6px',
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+              >
+                <img
+                  src={inspection.signature_base64}
+                  alt="توقيع ممثل المنشأة"
+                  style={{ maxHeight: '80px', maxWidth: '100%', objectFit: 'contain' }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+);
 
 export const FacilityDetail: React.FC<Props> = ({
   facility,
@@ -168,7 +349,7 @@ export const FacilityDetail: React.FC<Props> = ({
         <form
           onSubmit={handleSaveEdit}
           style={{
-            backgroundColor: '#F8FAFC',
+            backgroundColor: 'var(--bg-f8fafc)',
             borderRadius: '14px',
             padding: '14px',
             border: `1.5px solid ${COLORS.primary}`,
@@ -198,7 +379,7 @@ export const FacilityDetail: React.FC<Props> = ({
                 padding: '8px 10px',
                 borderRadius: '8px',
                 border: `1px solid ${COLORS.border}`,
-                backgroundColor: '#FFFFFF',
+                backgroundColor: 'var(--bg-ffffff)',
                 fontSize: '13px',
               }}
             />
@@ -218,7 +399,7 @@ export const FacilityDetail: React.FC<Props> = ({
                   padding: '8px 10px',
                   borderRadius: '8px',
                   border: `1px solid ${COLORS.border}`,
-                  backgroundColor: '#FFFFFF',
+                  backgroundColor: 'var(--bg-ffffff)',
                   fontSize: '13px',
                 }}
               />
@@ -245,7 +426,7 @@ export const FacilityDetail: React.FC<Props> = ({
                 padding: '8px 10px',
                 borderRadius: '8px',
                 border: `1px solid ${COLORS.border}`,
-                backgroundColor: '#FFFFFF',
+                backgroundColor: 'var(--bg-ffffff)',
                 fontSize: '13px',
               }}
             />
@@ -273,7 +454,7 @@ export const FacilityDetail: React.FC<Props> = ({
                   padding: '8px 10px',
                   borderRadius: '8px',
                   border: `1px solid ${COLORS.border}`,
-                  backgroundColor: '#FFFFFF',
+                  backgroundColor: 'var(--bg-ffffff)',
                   fontSize: '13px',
                 }}
               />
@@ -293,7 +474,7 @@ export const FacilityDetail: React.FC<Props> = ({
                 padding: '8px 10px',
                 borderRadius: '8px',
                 border: `1px solid ${COLORS.border}`,
-                backgroundColor: '#FFFFFF',
+                backgroundColor: 'var(--bg-ffffff)',
                 fontSize: '13px',
               }}
             />
@@ -322,8 +503,8 @@ export const FacilityDetail: React.FC<Props> = ({
               disabled={loading}
               style={{
                 padding: '10px 16px',
-                backgroundColor: '#E2E8F0',
-                color: '#334155',
+                backgroundColor: 'var(--bg-e2e8f0)',
+                color: 'var(--fg-334155)',
                 borderRadius: '8px',
                 fontSize: '13px',
                 fontWeight: '700',
@@ -344,8 +525,8 @@ export const FacilityDetail: React.FC<Props> = ({
               style={{
                 fontSize: '12px',
                 fontWeight: '800',
-                backgroundColor: '#F1F5F9',
-                color: '#334155',
+                backgroundColor: 'var(--bg-f1f5f9)',
+                color: 'var(--fg-334155)',
                 padding: '3px 8px',
                 borderRadius: '6px',
                 marginRight: '6px',
@@ -366,7 +547,7 @@ export const FacilityDetail: React.FC<Props> = ({
           </div>
 
           {facility.registry && (facility.registry.owner || facility.registry.phone || facility.registry.water_qty || facility.registry.treatment_unit) && (
-            <div style={{ fontSize: '12px', color: '#334155', marginTop: '4px', textAlign: 'right', lineHeight: 1.7 }}>
+            <div style={{ fontSize: '12px', color: 'var(--fg-334155)', marginTop: '4px', textAlign: 'right', lineHeight: 1.7 }}>
               {facility.registry.owner && <div>صاحب المنشأة: <strong>{facility.registry.owner}</strong></div>}
               {facility.registry.phone && (
                 <div>
@@ -384,7 +565,7 @@ export const FacilityDetail: React.FC<Props> = ({
           )}
 
           {facility.plan_notes && (
-            <div style={{ fontSize: '12px', color: '#64748B', backgroundColor: '#F8FAFC', padding: '6px 8px', borderRadius: '6px', marginTop: '4px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--fg-64748b)', backgroundColor: 'var(--bg-f8fafc)', padding: '6px 8px', borderRadius: '6px', marginTop: '4px' }}>
               ملاحظة الخطة: {facility.plan_notes}
             </div>
           )}
@@ -418,8 +599,8 @@ export const FacilityDetail: React.FC<Props> = ({
           justifyContent: 'center',
           gap: '6px',
           padding: '10px',
-          backgroundColor: '#EFF6FF',
-          border: `1px solid #BFDBFE`,
+          backgroundColor: 'var(--bg-eff6ff)',
+          border: `1px solid var(--bd-bfdbfe)`,
           borderRadius: '10px',
           color: COLORS.primary,
           fontSize: '13px',
@@ -487,7 +668,7 @@ export const FacilityDetail: React.FC<Props> = ({
             display: 'flex',
             flexDirection: 'column',
             gap: '8px',
-            border: `1px solid #FDE68A`,
+            border: `1px solid var(--bd-fde68a)`,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -524,7 +705,7 @@ export const FacilityDetail: React.FC<Props> = ({
                 onClick={() => onRelease(facility)}
                 style={{
                   padding: '10px',
-                  backgroundColor: '#FFFFFF',
+                  backgroundColor: 'var(--bg-ffffff)',
                   border: `1px solid ${COLORS.border}`,
                   color: COLORS.amber,
                   borderRadius: '12px',
@@ -544,196 +725,41 @@ export const FacilityDetail: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Completed Inspection Details (Visible to all users) */}
-      {facility.inspection && (
-        <div
+      {/* Follow-up: visit an inspected place again, any day */}
+      {isCompleted && !facility.pending_sync && (
+        <button
+          type="button"
+          onClick={() => onStartInspection(facility)}
           style={{
-            backgroundColor: COLORS.bg,
-            borderRadius: '12px',
-            padding: '12px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-            border: `1px solid ${COLORS.border}`,
+            padding: '14px', backgroundColor: COLORS.primary, color: '#FFFFFF', borderRadius: '12px', fontSize: '15px', fontWeight: '800',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
           }}
         >
-          <div
-            style={{
-              backgroundColor: COLORS.surface,
-              padding: '8px 10px',
-              borderRadius: '8px',
-              fontSize: '13px',
-              fontWeight: '700',
-              color: COLORS.ink,
-              border: `1px solid ${COLORS.border}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '6px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <CheckCircleIcon size={16} color={COLORS.green} />
-              <span>
-                {OUTCOME_LABELS[facility.inspection.visit_outcome || 'inspected']} — بواسطة{' '}
-                <strong>{facility.inspection.worker_name}</strong>
-              </span>
-            </div>
-            {(facility.inspection.visit_date || facility.inspection.created_at) && (
-              <span style={{ fontSize: '11px', color: COLORS.muted, whiteSpace: 'nowrap' }}>
-                يوم المعاينة: {formatYmd(facility.inspection.visit_date || facility.inspection.created_at)}
-              </span>
-            )}
-          </div>
-
-          {(facility.inspection.visit_outcome || 'inspected') === 'inspected' && (
-            <>
-              {facility.inspection.samples?.length > 0 && (
-                <div style={{ marginTop: '4px' }}>
-                  <div style={{ fontSize: '12px', fontWeight: '800', color: COLORS.primary, marginBottom: '4px' }}>
-                    العينات المسحوبة ({facility.inspection.samples.length}):
-                  </div>
-                  {facility.inspection.samples.map((s, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        fontSize: '12px',
-                        color: COLORS.ink,
-                        padding: '4px 0',
-                        borderBottom: `1px dashed ${COLORS.border}`,
-                      }}
-                    >
-                      • {s.code ? `${s.code} — ` : ''}
-                      <strong>{s.name}</strong> ({s.type}) × {s.count}
-                      {s.ph != null && ` • pH ${s.ph}`}
-                      {s.temperature != null && ` • ${s.temperature}°م`}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {facility.inspection.violation_level && (
-                <div
-                  style={{
-                    fontSize: '13px',
-                    fontWeight: '800',
-                    color: LEVEL_COLORS[facility.inspection.violation_level].fg,
-                    backgroundColor: LEVEL_COLORS[facility.inspection.violation_level].bg,
-                    padding: '6px 10px',
-                    borderRadius: '8px',
-                    marginTop: '4px',
-                  }}
-                >
-                  مستوى المخالفة: {LEVEL_LABELS[facility.inspection.violation_level]}
-                </div>
-              )}
-
-              {COMPLIANCE_ITEMS.filter((c) => facility.inspection?.compliance?.[c.key]).length > 0 && (
-                <div style={{ marginTop: '4px' }}>
-                  <div style={{ fontSize: '12px', fontWeight: '800', color: COLORS.primary, marginBottom: '4px' }}>
-                    الاشتراطات:
-                  </div>
-                  {COMPLIANCE_ITEMS.filter((c) => facility.inspection?.compliance?.[c.key]).map((c) => {
-                    const ans = facility.inspection!.compliance![c.key];
-                    const isBad = ans === c.badAnswer;
-                    return (
-                      <div
-                        key={c.key}
-                        style={{
-                          fontSize: '12px',
-                          color: isBad ? COLORS.red : COLORS.ink,
-                          fontWeight: isBad ? '700' : '500',
-                          padding: '2px 0',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                        }}
-                      >
-                        {isBad ? (
-                          <XCircleIcon size={14} color={COLORS.red} style={{ flexShrink: 0 }} />
-                        ) : ans === 'na' ? (
-                          <span style={{ color: COLORS.muted }}>–</span>
-                        ) : (
-                          <CheckIcon size={14} color={COLORS.green} style={{ flexShrink: 0 }} />
-                        )}
-                        <span>{c.label}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          )}
-
-          {facility.inspection.representative_name && (
-            <div style={{ fontSize: '12px', color: COLORS.ink }}>
-              ممثل المنشأة: <strong>{facility.inspection.representative_name}</strong>
-              {facility.inspection.representative_phone && ` (${facility.inspection.representative_phone})`}
-            </div>
-          )}
-
-          {facility.inspection.notes && (
-            <div style={{ fontSize: '12px', color: COLORS.ink, backgroundColor: '#FFF', padding: '8px', borderRadius: '8px', border: `1px solid ${COLORS.border}` }}>
-              ملاحظات: {facility.inspection.notes}
-            </div>
-          )}
-
-
-          {facility.inspection.gps_lat && facility.inspection.gps_lng && (
-            <button
-              type="button"
-              onClick={() => openGps(facility.inspection!.gps_lat!, facility.inspection!.gps_lng!)}
-              style={{
-                fontSize: '12px',
-                color: COLORS.primary,
-                fontWeight: '700',
-                textAlign: 'right',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-                marginTop: '4px',
-              }}
-            >
-              <MapPinIcon size={14} color={COLORS.primary} />
-              <span>GPS: {facility.inspection.gps_lat}, {facility.inspection.gps_lng} (عرض على الخريطة)</span>
-            </button>
-          )}
-
-          {facility.inspection.signature_base64 && (
-            <div style={{ marginTop: '4px' }}>
-              <div style={{ fontSize: '12px', fontWeight: '800', color: COLORS.primary, marginBottom: '4px' }}>
-                توقيع ممثل المنشأة:
-              </div>
-              <div
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  border: `1px solid ${COLORS.border}`,
-                  borderRadius: '8px',
-                  padding: '6px',
-                  display: 'flex',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                }}
-              >
-                <img
-                  src={facility.inspection.signature_base64}
-                  alt="توقيع ممثل المنشأة"
-                  style={{ maxHeight: '80px', maxWidth: '100%', objectFit: 'contain' }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
+          <FileEditIcon size={18} color="#FFFFFF" />
+          <span>متابعة المنشأة (زيارة تانية)</span>
+        </button>
       )}
+
+      {/* Visit details (visible to all users), newest first */}
+      {facility.inspection && [facility.inspection, ...(facility.earlier_inspections || [])].map((inspection, i, all) => (
+        <React.Fragment key={inspection.id || i}>
+          {all.length > 1 && (
+            <div style={{ fontSize: '13px', fontWeight: '800', color: COLORS.ink }}>
+              {inspection.is_followup ? `زيارة متابعة` : 'المعاينة'} ({all.length - i} من {all.length})
+            </div>
+          )}
+          <InspectionDetails inspection={inspection} openGps={openGps} />
+        </React.Fragment>
+      ))}
 
       {/* Admin Operations Section (Full CRUD & Reset) */}
       {isAdmin && (
         <div
           style={{
-            backgroundColor: '#F8FAFC',
+            backgroundColor: 'var(--bg-f8fafc)',
             borderRadius: '14px',
             padding: '12px',
-            border: `1.5px solid #CBD5E1`,
+            border: `1.5px solid var(--bd-cbd5e1)`,
             display: 'flex',
             flexDirection: 'column',
             gap: '8px',
@@ -787,7 +813,7 @@ export const FacilityDetail: React.FC<Props> = ({
               ) : (
                 <div
                   style={{
-                    backgroundColor: '#FFFFFF',
+                    backgroundColor: 'var(--bg-ffffff)',
                     borderRadius: '10px',
                     padding: '10px',
                     border: `1px solid ${COLORS.amber}`,
@@ -806,9 +832,9 @@ export const FacilityDetail: React.FC<Props> = ({
                     onClick={() => handleReset('keep_history')}
                     style={{
                       padding: '8px 10px',
-                      backgroundColor: '#ECFDF5',
+                      backgroundColor: 'var(--bg-ecfdf5)',
                       border: '1px solid #10B981',
-                      color: '#059669',
+                      color: 'var(--fg-059669)',
                       borderRadius: '8px',
                       fontSize: '12px',
                       fontWeight: '800',
@@ -819,7 +845,7 @@ export const FacilityDetail: React.FC<Props> = ({
                       gap: '6px',
                     }}
                   >
-                    <RotateCcwIcon size={14} color="#059669" />
+                    <RotateCcwIcon size={14} color="var(--fg-059669)" />
                     <span>1. فتح للمعاينة مع حفظ السجل في الأرشيف (موصى به)</span>
                   </button>
 
@@ -829,8 +855,8 @@ export const FacilityDetail: React.FC<Props> = ({
                     onClick={() => handleReset('wipe')}
                     style={{
                       padding: '8px 10px',
-                      backgroundColor: '#FEF2F2',
-                      border: '1px solid #EF4444',
+                      backgroundColor: 'var(--bg-fef2f2)',
+                      border: '1px solid var(--bd-ef4444)',
                       color: '#DC2626',
                       borderRadius: '8px',
                       fontSize: '12px',
@@ -873,7 +899,7 @@ export const FacilityDetail: React.FC<Props> = ({
               style={{
                 flex: 1,
                 padding: '10px',
-                backgroundColor: '#FFFFFF',
+                backgroundColor: 'var(--bg-ffffff)',
                 border: `1px solid ${COLORS.primary}`,
                 color: COLORS.primary,
                 borderRadius: '10px',
@@ -896,7 +922,7 @@ export const FacilityDetail: React.FC<Props> = ({
               onClick={handleDelete}
               style={{
                 padding: '10px 14px',
-                backgroundColor: '#FFFFFF',
+                backgroundColor: 'var(--bg-ffffff)',
                 border: `1px solid ${COLORS.red}`,
                 color: COLORS.red,
                 borderRadius: '10px',

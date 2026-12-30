@@ -75,7 +75,8 @@ export async function overlayPending(userId: string, planId: string, rows: Facil
   const byId = new Map(mine.map((q) => [q.facility_id, q]));
   return rows.map((f) => {
     const q = byId.get(f.id);
-    if (!q || f.status === 'completed') return f;
+    if (!q) return f;
+    if (f.status === 'completed') return q.payload.followup ? { ...f, pending_sync: true } : f;
     return {
       ...f,
       status: 'completed',

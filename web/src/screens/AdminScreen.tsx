@@ -7,6 +7,7 @@ import { api } from '../api';
 import { WorkersPanel } from '../components/WorkersPanel';
 import { MonthlyPlanPanel } from '../components/MonthlyPlanPanel';
 import { DataManagementPanel } from '../components/DataManagementPanel';
+import { ConformityPanel } from '../components/ConformityPanel';
 import { ExportButtons } from '../components/ExportButtons';
 import {
   AlertTriangleIcon,
@@ -473,6 +474,8 @@ export const AdminScreen: React.FC<Props> = ({ user, facilities, planId, onRefre
         )}
       </div>
 
+      <ConformityPanel />
+
       {/* Duplicate / Conflict Inspections */}
       {conflicts.length > 0 && (
         <div
@@ -580,7 +583,7 @@ export const AdminScreen: React.FC<Props> = ({ user, facilities, planId, onRefre
         {uploading && (
           <div
             style={{
-              backgroundColor: '#F0F9FF',
+              backgroundColor: 'var(--bg-f0f9ff)',
               border: `1.5px solid ${COLORS.primary}`,
               borderRadius: '14px',
               padding: '16px',
@@ -610,7 +613,7 @@ export const AdminScreen: React.FC<Props> = ({ user, facilities, planId, onRefre
                   fontSize: '12px',
                   fontWeight: '800',
                   color: COLORS.primary,
-                  backgroundColor: '#E0F2FE',
+                  backgroundColor: 'var(--bg-e0f2fe)',
                   padding: '3px 8px',
                   borderRadius: '6px',
                   direction: 'ltr',
@@ -625,7 +628,7 @@ export const AdminScreen: React.FC<Props> = ({ user, facilities, planId, onRefre
             <div
               style={{
                 height: '10px',
-                backgroundColor: '#E0F2FE',
+                backgroundColor: 'var(--bg-e0f2fe)',
                 borderRadius: '5px',
                 overflow: 'hidden',
                 position: 'relative',
@@ -690,13 +693,13 @@ export const AdminScreen: React.FC<Props> = ({ user, facilities, planId, onRefre
             {uploadError.tip && (
               <div
                 style={{
-                  backgroundColor: '#FFFFFF',
+                  backgroundColor: 'var(--bg-ffffff)',
                   padding: '8px 10px',
                   borderRadius: '8px',
                   fontSize: '12px',
                   color: COLORS.amber,
                   fontWeight: '700',
-                  border: `1px solid #FDE68A`,
+                  border: `1px solid var(--bd-fde68a)`,
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
@@ -770,7 +773,7 @@ export const AdminScreen: React.FC<Props> = ({ user, facilities, planId, onRefre
                 <span
                   key={center}
                   style={{
-                    backgroundColor: '#FFFFFF',
+                    backgroundColor: 'var(--bg-ffffff)',
                     padding: '3px 9px',
                     borderRadius: '8px',
                     border: `1px solid ${COLORS.border}`,
@@ -790,7 +793,7 @@ export const AdminScreen: React.FC<Props> = ({ user, facilities, planId, onRefre
                   fontSize: '12px',
                   color: COLORS.amber,
                   fontWeight: '700',
-                  backgroundColor: '#FFFBEB',
+                  backgroundColor: 'var(--bg-fffbeb)',
                   padding: '6px 8px',
                   borderRadius: '6px',
                   marginTop: '2px',
@@ -838,7 +841,7 @@ export const AdminScreen: React.FC<Props> = ({ user, facilities, planId, onRefre
               padding: '10px 12px',
               borderRadius: '10px',
               border: `1px solid ${COLORS.border}`,
-              backgroundColor: uploading ? '#F1F5F9' : COLORS.bg,
+              backgroundColor: uploading ? 'var(--bg-f1f5f9)' : COLORS.bg,
               opacity: uploading ? 0.7 : 1,
             }}
           />
@@ -855,7 +858,7 @@ export const AdminScreen: React.FC<Props> = ({ user, facilities, planId, onRefre
               padding: '8px',
               borderRadius: '10px',
               border: `1px solid ${COLORS.border}`,
-              backgroundColor: uploading ? '#F1F5F9' : COLORS.bg,
+              backgroundColor: uploading ? 'var(--bg-f1f5f9)' : COLORS.bg,
               fontSize: '12px',
               opacity: uploading ? 0.7 : 1,
             }}

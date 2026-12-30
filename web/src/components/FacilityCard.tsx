@@ -13,9 +13,10 @@ export const FacilityCard: React.FC<Props> = ({ facility, onClick }) => {
   const isCompleted = facility.status === 'completed';
   const isReserved = facility.status === 'reserved';
 
-  const statusBg = facility.pending_sync ? '#F5F3FF' : isCompleted ? '#ECFDF5' : isReserved ? '#FFFBEB' : '#F0F9FF';
-  const statusBorder = facility.pending_sync ? '#DDD6FE' : isCompleted ? '#A7F3D0' : isReserved ? '#FDE68A' : '#BAE6FD';
-  const statusColor = facility.pending_sync ? '#6D28D9' : isCompleted ? '#059669' : isReserved ? '#D97706' : '#0284C7';
+  const state = facility.pending_sync ? 'sync' : isCompleted ? 'done' : isReserved ? 'reserved' : 'open';
+  const statusBg = `var(--state-${state}-bg)`;
+  const statusBorder = `var(--state-${state}-line)`;
+  const statusColor = `var(--state-${state}-fg)`;
   const statusDot = facility.pending_sync ? '#8B5CF6' : isCompleted ? '#10B981' : isReserved ? '#F59E0B' : '#0EA5E9';
 
   const statusText = facility.pending_sync
@@ -69,11 +70,11 @@ export const FacilityCard: React.FC<Props> = ({ facility, onClick }) => {
               fontSize: '12px',
               fontWeight: '800',
               fontFamily: 'monospace, sans-serif',
-              backgroundColor: '#F1F5F9',
-              color: '#334155',
+              backgroundColor: 'var(--bg-f1f5f9)',
+              color: 'var(--fg-334155)',
               padding: '2px 8px',
               borderRadius: '6px',
-              border: '1px solid #E2E8F0',
+              border: '1px solid var(--bd-e2e8f0)',
               letterSpacing: '0.5px',
             }}
           >
@@ -165,7 +166,7 @@ export const FacilityCard: React.FC<Props> = ({ facility, onClick }) => {
           justifyContent: 'space-between',
           alignItems: 'center',
           paddingTop: '6px',
-          borderTop: `1px dashed #F1F5F9`,
+          borderTop: `1px dashed var(--bd-f1f5f9)`,
           marginTop: '2px',
         }}
       >
@@ -175,11 +176,11 @@ export const FacilityCard: React.FC<Props> = ({ facility, onClick }) => {
               style={{
                 fontSize: '11px',
                 fontWeight: '600',
-                backgroundColor: '#F8FAFC',
-                color: '#475569',
+                backgroundColor: 'var(--bg-f8fafc)',
+                color: 'var(--fg-475569)',
                 padding: '2px 8px',
                 borderRadius: '6px',
-                border: '1px solid #E2E8F0',
+                border: '1px solid var(--bd-e2e8f0)',
               }}
             >
               {facility.activity_type}
@@ -224,6 +225,7 @@ export const FacilityCard: React.FC<Props> = ({ facility, onClick }) => {
 
       {/* Alert Badges (carried from a previous month, prior violations, incomplete visit) */}
       {(Boolean(facility.carried_from) ||
+        facility.first_visit ||
         (facility.history && facility.history.worst !== 'none') ||
         (isCompleted && facility.inspection?.violation_level && facility.inspection.violation_level !== 'none') ||
         (isCompleted && facility.inspection?.visit_outcome && facility.inspection.visit_outcome !== 'inspected')) && (
@@ -235,13 +237,18 @@ export const FacilityCard: React.FC<Props> = ({ facility, onClick }) => {
             marginTop: '2px',
           }}
         >
+          {facility.first_visit && (
+            <span style={{ padding: '2px 8px', borderRadius: '6px', backgroundColor: 'var(--bg-e0f2fe)', color: COLORS.primary, fontSize: '11px', fontWeight: '800' }}>
+              أول معاينة
+            </span>
+          )}
           {facility.carried_from && (
             <span
               title={facility.plan_notes || undefined}
               style={{
                 padding: '2px 8px',
                 borderRadius: '6px',
-                backgroundColor: '#EAF3F9',
+                backgroundColor: 'var(--bg-eaf3f9)',
                 color: COLORS.primary,
                 fontSize: '11px',
                 fontWeight: '700',

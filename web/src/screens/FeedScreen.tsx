@@ -39,6 +39,8 @@ interface Props {
 // «مغلق معاينة» (found closed during a visit, carried to next month) is not «مغلق نهائياً» (leaves the plans).
 const ACTIVITY_KINDS = [
   { key: 'inspected', label: 'تمت المعاينة' },
+  { key: 'first_visit', label: 'معاينة أول مرة' },
+  { key: 'followup', label: 'زيارة متابعة' },
   { key: 'visit_closed', label: 'مغلق معاينة' },
   { key: 'refused', label: 'رفض المعاينة' },
   { key: 'not_found', label: 'غير موجودة بالعنوان' },
@@ -65,6 +67,7 @@ const KIND_LABELS = Object.fromEntries(ACTIVITY_KINDS.map((k) => [k.key, k.label
 function kindOf(item: ActivityItem): ActivityKind {
   switch (item.action) {
     case 'completed':
+      if (item.is_followup) return 'followup';
       if (item.visit_outcome === 'closed') return 'visit_closed';
       if (item.visit_outcome === 'other') return 'visit_other';
       if (item.visit_outcome === 'refused' || item.visit_outcome === 'not_found') return item.visit_outcome;
@@ -80,6 +83,10 @@ function kindOf(item: ActivityItem): ActivityKind {
       return item.action;
   }
 }
+
+// «أول مرة» sits on top of the other kinds: those entries are also «تمت المعاينة» (or a follow-up)
+const matchesKind = (item: ActivityItem, kind: ActivityKind) =>
+  kind === 'first_visit' ? Boolean(item.first_visit) : kindOf(item) === kind;
 
 function renderActionBadge(kind: ActivityKind) {
   switch (kind) {
@@ -121,7 +128,7 @@ function renderActionBadge(kind: ActivityKind) {
             width: '24px',
             height: '24px',
             borderRadius: '6px',
-            backgroundColor: '#F1F5F9',
+            backgroundColor: 'var(--bg-f1f5f9)',
             color: COLORS.muted,
           }}
         >
@@ -145,6 +152,7 @@ function renderActionBadge(kind: ActivityKind) {
           <ClockIcon size={14} color={COLORS.red} />
         </span>
       );
+    case 'followup':
     case 'inspected':
       return (
         <span
@@ -189,7 +197,7 @@ function renderActionBadge(kind: ActivityKind) {
             width: '24px',
             height: '24px',
             borderRadius: '6px',
-            backgroundColor: '#E0F2FE',
+            backgroundColor: 'var(--bg-e0f2fe)',
             color: COLORS.primary,
           }}
         >
@@ -207,7 +215,7 @@ export const FeedScreen: React.FC<Props> = ({
 
   // Admin: delete one entry / all entries of the selected plan (removed for every employee)
   const deleteItem = async (item: ActivityItem) => {
-    if (!window.confirm(`حذف هذا النشاط نهائياً؟
+    if (!window.confirm(`حذف هذا السطر من سجل النشاط؟ المعاينة نفسها هتفضل في الخطة.
 
 «${item.summary}»`)) return;
     try {
@@ -220,7 +228,7 @@ export const FeedScreen: React.FC<Props> = ({
   const clearPlanFeed = async () => {
     if (!selectedPlanId || feed.length === 0) return;
     if (!window.confirm(`حذف كل نشاط ${planLabel} (${feed.length} نشاط) نهائياً؟
-سيختفي من عند كل الموظفين ولا يمكن استرجاعه.`)) return;
+سيختفي من عند كل الموظفين ولا يمكن استرجاعه. المعاينات نفسها هتفضل في الخطة.`)) return;
     setBusy(true);
     try {
       const res = await api.clearFeed(selectedPlanId);
@@ -266,12 +274,13 @@ export const FeedScreen: React.FC<Props> = ({
     scopedFeed.forEach((item) => {
       const k = kindOf(item);
       counts[k] = (counts[k] || 0) + 1;
+      if (item.first_visit) counts.first_visit = (counts.first_visit || 0) + 1;
     });
     return counts;
   }, [scopedFeed]);
 
   const filteredFeed = useMemo(
-    () => (kindFilter === 'all' ? scopedFeed : scopedFeed.filter((item) => kindOf(item) === kindFilter)),
+    () => (kindFilter === 'all' ? scopedFeed : scopedFeed.filter((item) => matchesKind(item, kindFilter))),
     [scopedFeed, kindFilter]
   );
 
@@ -306,8 +315,8 @@ export const FeedScreen: React.FC<Props> = ({
             style={{
               fontSize: '11px',
               fontWeight: '700',
-              backgroundColor: '#F1F5F9',
-              color: '#475569',
+              backgroundColor: 'var(--bg-f1f5f9)',
+              color: 'var(--fg-475569)',
               padding: '2px 7px',
               borderRadius: '10px',
             }}
@@ -366,7 +375,7 @@ export const FeedScreen: React.FC<Props> = ({
       {/* Unified filters */}
       <div
         style={{
-          backgroundColor: '#FFFFFF',
+          backgroundColor: 'var(--bg-ffffff)',
           borderRadius: '16px',
           padding: '12px',
           border: `1px solid ${COLORS.border}`,
@@ -432,7 +441,7 @@ export const FeedScreen: React.FC<Props> = ({
           style={{
             textAlign: 'center',
             padding: '40px 20px',
-            backgroundColor: '#FFFFFF',
+            backgroundColor: 'var(--bg-ffffff)',
             borderRadius: '14px',
             border: `1px solid ${COLORS.border}`,
             color: COLORS.muted,
@@ -491,7 +500,7 @@ export const FeedScreen: React.FC<Props> = ({
               }}
               onMouseEnter={(e) => {
                 if (hasFacility) {
-                  e.currentTarget.style.backgroundColor = '#F0F9FF';
+                  e.currentTarget.style.backgroundColor = 'var(--bg-f0f9ff)';
                   e.currentTarget.style.borderColor = COLORS.primary;
                 }
               }}
@@ -584,9 +593,14 @@ export const FeedScreen: React.FC<Props> = ({
               )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
-                <span style={{ fontSize: '11px', fontWeight: '800', color: '#475569', backgroundColor: '#F1F5F9', padding: '2px 8px', borderRadius: '8px' }}>
+                <span style={{ fontSize: '11px', fontWeight: '800', color: 'var(--fg-475569)', backgroundColor: 'var(--bg-f1f5f9)', padding: '2px 8px', borderRadius: '8px' }}>
                   {KIND_LABELS[kind]}
                 </span>
+                {item.first_visit && (
+                  <span style={{ fontSize: '11px', fontWeight: '800', color: COLORS.primary, backgroundColor: 'var(--bg-e0f2fe)', padding: '2px 8px', borderRadius: '8px' }}>
+                    أول مرة
+                  </span>
+                )}
                 {item.center && (
                   <span style={{ fontSize: '11px', color: COLORS.muted }}>
                     المركز: {item.center}

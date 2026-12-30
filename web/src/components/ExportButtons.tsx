@@ -78,16 +78,16 @@ export const ExportButtons: React.FC<Props> = ({ userCode, planId, center, compa
           type="button"
           onClick={downloadExcel}
           disabled={!planId || xlsBusy}
-          style={{ ...base, opacity: xlsBusy ? 0.85 : 1, backgroundColor: '#E8F5EC', color: '#1E7B34', border: '1px solid #BFE3CB' }}
+          style={{ ...base, opacity: xlsBusy ? 0.85 : 1, backgroundColor: 'var(--bg-e8f5ec)', color: 'var(--fg-1e7b34)', border: '1px solid var(--bd-bfe3cb)' }}
           title={`ملف Excel منسّق بالأعمدة: اسم المنشأة، الكود، العنوان، المدينة، تاريخ آخر معاينة، حالة الخطة${scope ? ` — ${scope}` : ''}`}
         >
-          <FileBadge label="XLS" color="#1E7B34" />
+          <FileBadge label="XLS" color="var(--fg-1e7b34)" />
           <BtnLabel main={xlsBusy ? 'جارٍ التحميل…' : 'تصدير Excel'} sub={xlsBusy ? undefined : scope} />
         </button>
         <button
           type="button"
           onClick={() => navigate(routePath({ tab: route.tab, view: 'establishments' }))}
-          style={{ ...base, backgroundColor: '#E6F2F8', color: '#006B9F', border: '1px solid #B9DAEA' }}
+          style={{ ...base, backgroundColor: 'var(--bg-e6f2f8)', color: 'var(--fg-006b9f)', border: '1px solid var(--bd-b9daea)' }}
           title="عرض كل المنشآت المسجلة في السيستم داخل الموقع (للعرض فقط، بدون تحميل)"
         >
           <EyeBadge />
@@ -97,10 +97,10 @@ export const ExportButtons: React.FC<Props> = ({ userCode, planId, center, compa
           type="button"
           onClick={downloadPdf}
           disabled={!planId || pdfProgress !== null}
-          style={{ ...base, backgroundColor: '#FDECEC', color: '#B91C1C', border: '1px solid #F5C2C2', opacity: pdfProgress !== null ? 0.85 : 1 }}
+          style={{ ...base, backgroundColor: 'var(--bg-fdecec)', color: 'var(--fg-b91c1c)', border: '1px solid var(--bd-f5c2c2)', opacity: pdfProgress !== null ? 0.85 : 1 }}
           title={`ملف PDF بنفس أعمدة الإكسيل، A4 عرضي${scope ? ` — ${scope}` : ''}`}
         >
-          <FileBadge label="PDF" color="#B91C1C" />
+          <FileBadge label="PDF" color="var(--fg-b91c1c)" />
           <BtnLabel main={pdfProgress !== null ? `جارٍ الإنشاء ${pdfProgress}%` : 'تصدير PDF'} sub={pdfProgress !== null ? undefined : scope} />
         </button>
       </div>

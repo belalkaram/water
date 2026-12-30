@@ -16,6 +16,8 @@ const {
   runDailyPlanJob,
 } = require('./utils/monthlyPlan');
 const { visitMonthRow } = require('./utils/visitMonthRow');
+const { firstVisitCodes } = require('./utils/firstVisit');
+const { suspectInspection } = require('./utils/conformity');
 const { CLOSED_FOR_GOOD, closeForGood, reopen } = require('./utils/closure');
 const { CODE_PREFIXES, lastCodeNumber, codeError } = require('./utils/facilityCode');
 const { buildPlanReport, buildPlanWorkbook, buildEstablishmentsWorkbook, reportFileName } = require('./utils/planExport');
@@ -326,7 +328,8 @@ async function recordInspection(facility, user, payload, createdAt, { viaSync = 
 
   const now = new Date().toISOString();
   const inspId = uuidv4();
-  const isConflict = facility.status === 'completed';
+  const isFollowup = payload.followup && facility.status === 'completed';
+  const isConflict = facility.status === 'completed' && !isFollowup;
   const outcomeLabel = C.OUTCOME_LABELS[payload.visit_outcome];
   const totalCount = payload.samples.reduce((acc, s) => acc + s.count, 0);
 
@@ -335,8 +338,8 @@ async function recordInspection(facility, user, payload, createdAt, { viaSync = 
       `INSERT INTO inspections
        (id, facility_id, plan_id, worker_id, worker_name, samples_json, notes, gps_lat, gps_lng, gps_accuracy, signature_base64,
         created_at, synced_at, visit_outcome, compliance_json, violation_level, representative_name, representative_phone,
-        followup_required, followup_date, client_id, record_status, visit_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?)`,
+        followup_required, followup_date, client_id, record_status, visit_date, is_followup)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?)`,
       [
         inspId, facility.id, facility.plan_id, user.id, user.name, JSON.stringify(payload.samples), payload.notes,
         payload.gps_lat, payload.gps_lng, payload.gps_accuracy, payload.signature_base64,
@@ -346,9 +349,17 @@ async function recordInspection(facility, user, payload, createdAt, { viaSync = 
         payload.client_id || '',
         isConflict ? 'conflict' : 'valid',
         payload.visit_date || '',
+        isFollowup ? 1 : 0,
       ]
     );
-    if (!isConflict) {
+    if (isFollowup) {
+      // the row keeps who finished it; a follow-up that completes the inspection upgrades «closed / refused»
+      await tRun(
+        `UPDATE facilities SET visit_outcome = CASE WHEN ? = 'inspected' THEN 'inspected' ELSE visit_outcome END, updated_at = ?
+         WHERE id = ?`,
+        [payload.visit_outcome, now, facility.id]
+      );
+    } else if (!isConflict) {
       await tRun(
         `UPDATE facilities
          SET status = 'completed', completed_by_id = ?, completed_by_name = ?, completed_at = ?,
@@ -371,11 +382,12 @@ async function recordInspection(facility, user, payload, createdAt, { viaSync = 
     ? `أتم المعاينة${viaSync ? ' (متزامن)' : ''} في ${facility.name} بتاريخ ${payload.visit_date} (${payload.samples.length} نوع / ${totalCount} عينة)` +
       (payload.violation_level !== 'none' ? ` — مخالفة ${C.LEVEL_LABELS[payload.violation_level]}` : '')
     : `زيارة ${facility.name}: ${outcomeLabel}`;
+  const fullSummary = isFollowup ? `متابعة — ${summary}` : summary;
 
   await logActivity({
     plan_id: facility.plan_id, facility_id: facility.id, facility_name: facility.name, center: facility.center,
     worker_id: user.id, worker_name: user.name, action: 'completed',
-    summary: isConflict ? `⚠️ معاينة مكررة محفوظة للمراجعة — ${summary}` : summary,
+    summary: isConflict ? `⚠️ معاينة مكررة محفوظة للمراجعة — ${summary}` : fullSummary,
     inspection_id: inspId,
   });
 
@@ -754,10 +766,10 @@ app.get('/api/plans/:planId/facilities', authMiddleware, async (req, res, next) 
     const inspections = await queryAll(
       "SELECT * FROM inspections WHERE plan_id = ? AND record_status = 'valid' ORDER BY created_at DESC", [planId]
     );
+    // newest visit in `inspection`, the ones before it (follow-ups) in `earlier_inspections`
     const inspByFacility = {};
-    for (const insp of inspections) {
-      if (!inspByFacility[insp.facility_id]) inspByFacility[insp.facility_id] = hydrateInspection(insp);
-    }
+    for (const insp of inspections) (inspByFacility[insp.facility_id] ||= []).push(hydrateInspection(insp));
+    const firstCodes = await firstVisitCodes(queryAll, planId);
 
     const priorRows = await queryAll(
       `SELECT f.facility_code AS code, i.violation_level AS level, i.created_at AS at
@@ -776,7 +788,9 @@ app.get('/api/plans/:planId/facilities', authMiddleware, async (req, res, next) 
     res.json({
       facilities: (await attachLastVisit(facilities)).map((f) => ({
         ...f,
-        inspection: inspByFacility[f.id] || null,
+        inspection: inspByFacility[f.id]?.[0] || null,
+        earlier_inspections: inspByFacility[f.id]?.slice(1) || [],
+        first_visit: firstCodes.has(f.facility_code),
         history: prior[f.facility_code] || null,
       })),
     });
@@ -801,6 +815,11 @@ app.get('/api/facilities/:id', authMiddleware, async (req, res, next) => {
       );
     }
 
+    const earlier = insp ? await queryAll(
+      "SELECT * FROM inspections WHERE facility_id = ? AND record_status = 'valid' AND id <> ? ORDER BY created_at DESC",
+      [facility.id, insp.id]
+    ) : [];
+
     const priorRows = await queryAll(
       `SELECT f.facility_code AS code, i.violation_level AS level, i.created_at AS at
        FROM inspections i JOIN facilities f ON f.id = i.facility_id
@@ -820,6 +839,8 @@ app.get('/api/facilities/:id', authMiddleware, async (req, res, next) => {
           'SELECT owner, phone, water_qty, treatment_unit, status_raw FROM establishments WHERE facility_code = ?', [facility.facility_code]
         ),
         inspection: insp ? hydrateInspection(insp) : null,
+        earlier_inspections: earlier.map(hydrateInspection),
+        first_visit: (await firstVisitCodes(queryAll, facility.plan_id)).has(facility.facility_code),
         history,
       },
     });
@@ -886,10 +907,11 @@ app.post('/api/facilities/:id/complete', authMiddleware, async (req, res, next) 
     let facility = await queryOne('SELECT * FROM facilities WHERE id = ?', [req.params.id]);
     if (!facility) return res.status(404).json({ error: 'المنشأة غير موجودة' });
     if (!canAccessCenter(req.user, facility.center)) return res.status(403).json(FORBIDDEN_CENTER);
-    const checked = normalizePayload(req.body, facility);
+    const checked = normalizePayload(req.body, facility, { user: req.user });
     if (!checked.ok) return res.status(400).json({ error: checked.error });
-    if (facility.status !== 'completed') facility = await rowForVisit(facility, checked.value);
-    if (facility.status === 'completed')
+    const { followup } = checked.value;
+    if (facility.status !== 'completed' || followup) facility = await rowForVisit(facility, checked.value);
+    if (facility.status === 'completed' && !followup)
       return res.status(409).json({ error: `تم إقفال هذه المنشأة مسبقاً بواسطة ${facility.completed_by_name}`, facility });
     if (facility.status === 'reserved' && facility.reserved_by_id !== req.user.id && req.user.role !== 'admin')
       return res.status(409).json({ error: `المكان محجوز مؤقتاً بواسطة ${facility.reserved_by_name}`, facility });
@@ -1502,14 +1524,24 @@ app.get('/api/plans/:planId/feed', authMiddleware, async (req, res, next) => {
     // so «أتم المعاينة» takes its place.
     // visit_outcome lets the app filter «تمت المعاينة» apart from «مغلق معاينة» and the other outcomes.
     // The filters and their counts run in the app, so the whole month is sent (the cap is only a safety net).
-    const feed = await queryAll(
+    const rows = await queryAll(
       `SELECT activity_feed.*,
-              (SELECT i.visit_outcome FROM inspections i WHERE i.id = activity_feed.inspection_id) AS visit_outcome
+              (SELECT i.visit_outcome FROM inspections i WHERE i.id = activity_feed.inspection_id) AS visit_outcome,
+              (SELECT i.is_followup FROM inspections i WHERE i.id = activity_feed.inspection_id) AS is_followup,
+              (SELECT f.facility_code FROM facilities f WHERE f.id = activity_feed.facility_id) AS facility_code,
+              EXISTS (SELECT 1 FROM inspections a JOIN inspections b ON b.facility_id = a.facility_id
+                      WHERE a.id = activity_feed.inspection_id AND b.record_status = 'valid'
+                        AND b.visit_outcome = 'inspected' AND b.created_at < a.created_at) AS has_earlier
        FROM activity_feed WHERE plan_id = ?${scope.sql}
          AND NOT (action = 'visit_added' AND EXISTS (SELECT 1 FROM inspections i WHERE i.facility_id = activity_feed.facility_id))
        ORDER BY created_at DESC LIMIT 5000`,
       [req.params.planId, ...scope.params]
     );
+    const firstCodes = await firstVisitCodes(queryAll, req.params.planId);
+    const feed = rows.map(({ facility_code, has_earlier, ...item }) => ({
+      ...item,
+      first_visit: item.visit_outcome === 'inspected' && !has_earlier && firstCodes.has(facility_code),
+    }));
     res.json({ feed });
   } catch (err) { next(err); }
 });
@@ -1547,6 +1579,50 @@ app.post('/api/conflicts/:id/resolve', authMiddleware, adminOnly, async (req, re
     const confFac = await queryOne('SELECT facility_code FROM facilities WHERE id = ?', [insp.facility_id]);
     if (confFac) await refreshLastVisit([confFac.facility_code]);
     res.json({ ok: true, decision });
+  } catch (err) { next(err); }
+});
+
+// «المطابقة» (admin): inspections with a recorded violation or an out-of-range sample, and the decision on each sample
+app.get('/api/conformity', authMiddleware, adminOnly, async (req, res, next) => {
+  try {
+    const rows = await queryAll(
+      `SELECT i.id, i.facility_id, i.worker_name, i.visit_date, i.created_at, i.samples_json, i.violation_level, i.notes,
+              i.review_json, f.name AS facility_name, f.facility_code, f.center, p.month_label
+       FROM inspections i JOIN facilities f ON f.id = i.facility_id JOIN plans p ON p.id = f.plan_id
+       WHERE i.record_status = 'valid' AND i.visit_outcome = 'inspected'
+       ORDER BY i.created_at DESC`
+    );
+    const items = [];
+    for (const { samples_json, review_json, violation_level, ...row } of rows) {
+      const suspect = suspectInspection(violation_level, JSON.parse(samples_json || '[]'));
+      if (!suspect) continue;
+      const reviews = JSON.parse(review_json || '{}');
+      items.push({
+        ...row,
+        violation_level: suspect.level,
+        samples: suspect.samples.map((s) => ({ ...s, review: reviews[s.id] || null })),
+      });
+    }
+    res.json({ items });
+  } catch (err) { next(err); }
+});
+
+app.post('/api/conformity/:inspectionId', authMiddleware, adminOnly, async (req, res, next) => {
+  try {
+    const sampleId = String(req.body.sample_id || '');
+    const verdict = req.body.verdict;
+    if (!['conforming', 'non_conforming', null].includes(verdict)) return res.status(400).json({ error: 'القرار غير معروف' });
+    const out = await transaction(async ({ run: tRun, queryOne: tOne }) => {
+      const insp = await tOne('SELECT samples_json, review_json FROM inspections WHERE id = ? FOR UPDATE', [req.params.inspectionId]);
+      if (!insp || !JSON.parse(insp.samples_json || '[]').some((s) => s.id === sampleId)) return null;
+      const reviews = JSON.parse(insp.review_json || '{}');
+      if (verdict) reviews[sampleId] = { verdict, by: req.user.name, at: new Date().toISOString() };
+      else delete reviews[sampleId];
+      await tRun('UPDATE inspections SET review_json = ? WHERE id = ?', [JSON.stringify(reviews), req.params.inspectionId]);
+      return { review: reviews[sampleId] || null };
+    });
+    if (!out) return res.status(404).json({ error: 'العينة غير موجودة' });
+    res.json(out);
   } catch (err) { next(err); }
 });
 
@@ -1679,7 +1755,7 @@ app.post('/api/sync/batch', offlineSyncAuth, async (req, res, next) => {
         results.push({ queue_id: op.queue_id, facility_name: facility.name, status: 'applied' });
       } else if (op.action === 'complete') {
         const checked = normalizePayload(
-          { ...(op.payload || {}), client_id: op.payload?.client_id || op.queue_id }, facility, { recordedAt: op.created_at }
+          { ...(op.payload || {}), client_id: op.payload?.client_id || op.queue_id }, facility, { recordedAt: op.created_at, user: req.user }
         );
         if (!checked.ok) {
           results.push({ queue_id: op.queue_id, facility_name: facility.name, status: 'rejected', reason: checked.error });
@@ -1688,10 +1764,11 @@ app.post('/api/sync/batch', offlineSyncAuth, async (req, res, next) => {
         // Offline rule: a colleague who already completed this facility while online wins — the offline
         // inspection is cancelled (not stored). A repeat upload of the same inspection is recognised by client_id.
         const already = await queryOne('SELECT id FROM inspections WHERE client_id = ?', [checked.value.client_id]);
-        if (!already && facility.status !== 'completed') {
+        const { followup } = checked.value;
+        if (!already && (facility.status !== 'completed' || followup)) {
           facility = await rowForVisit(facility, checked.value, op.created_at);
         }
-        if (!already && facility.status === 'completed') {
+        if (!already && facility.status === 'completed' && !followup) {
           results.push({
             queue_id: op.queue_id, facility_id: facility.id, facility_name: facility.name, status: 'cancelled',
             reason: `سبقك ${facility.completed_by_name || 'زميل'} وسجّل معاينة المنشأة وهو متصل — تم إلغاء معاينتك`,

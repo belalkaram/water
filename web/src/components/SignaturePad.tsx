@@ -108,7 +108,7 @@ export const SignaturePad: React.FC<Props> = ({ initialSignature, onSave, onClos
         position: 'fixed',
         inset: 0,
         zIndex: 60,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: 'var(--surface)',
         display: 'flex',
         flexDirection: 'column',
         height: '100dvh',
@@ -160,7 +160,7 @@ export const SignaturePad: React.FC<Props> = ({ initialSignature, onSave, onClos
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: '#F8FAFC',
+          backgroundColor: 'var(--bg-f8fafc)',
         }}
       >
         <div

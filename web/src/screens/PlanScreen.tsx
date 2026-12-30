@@ -53,6 +53,7 @@ export const PlanScreen: React.FC<Props> = ({
     'all',
     STATUS_FILTERS.map((s) => s.key)
   );
+  const [visitFilter, setVisitFilter] = usePersistedState<'all' | 'first'>(`filters_plan_visit_${user.id}`, 'all', ['all', 'first']);
   const isAdmin = user.role === 'admin';
 
   // Add Facility Modal (all employees)
@@ -84,6 +85,7 @@ export const PlanScreen: React.FC<Props> = ({
   const filteredFacilities = useMemo(() => {
     return facilities.filter((f) => {
       if (centerFilter !== 'الكل' && f.center !== centerFilter) return false;
+      if (visitFilter === 'first' && !f.first_visit) return false;
       if (statusFilter === 'mine') {
         if (f.reserved_by_id !== user.id && f.completed_by_id !== user.id) return false;
       } else if (statusFilter !== 'all' && f.status !== statusFilter) {
@@ -99,23 +101,28 @@ export const PlanScreen: React.FC<Props> = ({
       }
       return true;
     });
-  }, [facilities, centerFilter, statusFilter, search, user.id]);
+  }, [facilities, centerFilter, visitFilter, statusFilter, search, user.id]);
 
   const statusCounts = useMemo(() => {
     const c: Record<StatusFilter, number> = { all: 0, available: 0, reserved: 0, completed: 0, mine: 0 };
     facilities.forEach((f) => {
       if (centerFilter !== 'الكل' && f.center !== centerFilter) return;
+      if (visitFilter === 'first' && !f.first_visit) return;
       c.all++;
       c[f.status]++;
       if (f.reserved_by_id === user.id || f.completed_by_id === user.id) c.mine++;
     });
     return c;
-  }, [facilities, centerFilter, user.id]);
+  }, [facilities, centerFilter, visitFilter, user.id]);
 
   const completedCount = facilities.filter((f) => f.status === 'completed').length;
   const reservedCount = facilities.filter((f) => f.status === 'reserved').length;
-  const availableCount = facilities.filter((f) => f.status === 'available').length;
-  const progress = facilities.length ? Math.round((completedCount / facilities.length) * 100) : 0;
+  // the summary card follows the chosen city
+  const inCity = centerFilter === 'الكل' ? facilities : facilities.filter((f) => f.center === centerFilter);
+  const cityDone = inCity.filter((f) => f.status === 'completed').length;
+  const cityReserved = inCity.filter((f) => f.status === 'reserved').length;
+  const cityAvailable = inCity.filter((f) => f.status === 'available').length;
+  const progress = inCity.length ? Math.round((cityDone / inCity.length) * 100) : 0;
 
   const currentPlan = plans.find((p) => p.id === selectedPlanId) || plans[0];
 
@@ -157,7 +164,7 @@ export const PlanScreen: React.FC<Props> = ({
         flexDirection: 'column',
         padding: '12px 14px',
         gap: '12px',
-        backgroundColor: '#F8FAFC',
+        backgroundColor: 'var(--bg-f8fafc)',
       }}
     >
       {/* Plan Header */}
@@ -214,9 +221,9 @@ export const PlanScreen: React.FC<Props> = ({
                   title="إعادة فتح الأماكن (ريسيت الخطة)"
                   style={{
                     padding: '6px 10px',
-                    backgroundColor: '#FEF3C7',
-                    border: '1px solid #FDE68A',
-                    color: '#B45309',
+                    backgroundColor: 'var(--bg-fef3c7)',
+                    border: '1px solid var(--bd-fde68a)',
+                    color: 'var(--fg-b45309)',
                     borderRadius: '10px',
                     fontSize: '12px',
                     fontWeight: '800',
@@ -237,7 +244,7 @@ export const PlanScreen: React.FC<Props> = ({
               onClick={onRefresh}
               style={{
                 padding: '6px 10px',
-                backgroundColor: '#FFFFFF',
+                backgroundColor: 'var(--bg-ffffff)',
                 border: `1px solid ${COLORS.border}`,
                 borderRadius: '10px',
                 color: COLORS.primary,
@@ -268,7 +275,7 @@ export const PlanScreen: React.FC<Props> = ({
       {loading && <SummarySkeleton />}
       <div
         style={{
-          backgroundColor: '#FFFFFF',
+          backgroundColor: 'var(--bg-ffffff)',
           borderRadius: '16px',
           padding: '12px 14px',
           border: `1px solid ${COLORS.border}`,
@@ -279,16 +286,19 @@ export const PlanScreen: React.FC<Props> = ({
           flexShrink: 0,
         }}
       >
+        <div style={{ fontSize: '13px', fontWeight: '800', color: COLORS.ink }}>
+          {centerFilter === 'الكل' ? 'كل المدن' : `مدينة ${centerFilter}`}: {inCity.length} منشأة
+        </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: '12px', fontSize: '12px', fontWeight: '700' }}>
             <span style={{ color: COLORS.green }}>
-              تم: <strong>{completedCount}</strong>
+              تم: <strong>{cityDone}</strong>
             </span>
             <span style={{ color: COLORS.amber }}>
-              في الطريق: <strong>{reservedCount}</strong>
+              في الطريق: <strong>{cityReserved}</strong>
             </span>
             <span style={{ color: COLORS.primary }}>
-              متاح: <strong>{availableCount}</strong>
+              متاح: <strong>{cityAvailable}</strong>
             </span>
           </div>
 
@@ -297,7 +307,7 @@ export const PlanScreen: React.FC<Props> = ({
               fontSize: '12px',
               fontWeight: '800',
               color: progress > 0 ? COLORS.green : COLORS.muted,
-              backgroundColor: progress > 0 ? '#ECFDF5' : '#F1F5F9',
+              backgroundColor: progress > 0 ? 'var(--bg-ecfdf5)' : 'var(--bg-f1f5f9)',
               padding: '2px 8px',
               borderRadius: '10px',
             }}
@@ -310,7 +320,7 @@ export const PlanScreen: React.FC<Props> = ({
         <div
           style={{
             height: '6px',
-            backgroundColor: '#E2E8F0',
+            backgroundColor: 'var(--bg-e2e8f0)',
             borderRadius: '3px',
             overflow: 'hidden',
           }}
@@ -330,7 +340,7 @@ export const PlanScreen: React.FC<Props> = ({
       {/* Unified filters: plan + city dropdowns, search, status segments */}
       <div
         style={{
-          backgroundColor: '#FFFFFF',
+          backgroundColor: 'var(--bg-ffffff)',
           borderRadius: '16px',
           padding: '12px',
           border: `1px solid ${COLORS.border}`,
@@ -361,6 +371,17 @@ export const PlanScreen: React.FC<Props> = ({
                 badge: c.count,
               })),
             },
+            {
+              key: 'visit',
+              label: 'المعاينة',
+              value: visitFilter,
+              onChange: (v: string) => setVisitFilter(v as 'all' | 'first'),
+              defaultValue: 'all',
+              options: [
+                { value: 'all', label: 'كل المنشآت', badge: inCity.length },
+                { value: 'first', label: 'أول مرة تتعاين', badge: inCity.filter((f) => f.first_visit).length },
+              ],
+            },
           ]}
           search={{ value: search, onChange: setSearch, placeholder: 'ابحث باسم المنشأة، العنوان، أو الكود...' }}
           segmented={{
@@ -385,7 +406,7 @@ export const PlanScreen: React.FC<Props> = ({
             style={{
               textAlign: 'center',
               padding: '40px 20px',
-              backgroundColor: '#FFFFFF',
+              backgroundColor: 'var(--bg-ffffff)',
               borderRadius: '16px',
               border: `1px solid ${COLORS.border}`,
               color: COLORS.muted,
@@ -404,6 +425,7 @@ export const PlanScreen: React.FC<Props> = ({
                 setSearch('');
                 setCenterFilter('الكل');
                 setStatusFilter('all');
+                setVisitFilter('all');
               }}
               style={{
                 marginTop: '10px',
@@ -457,7 +479,7 @@ export const PlanScreen: React.FC<Props> = ({
         >
           <div
             style={{
-              backgroundColor: '#FFFFFF',
+              backgroundColor: 'var(--bg-ffffff)',
               borderRadius: '16px',
               padding: '18px',
               width: '100%',
@@ -523,7 +545,7 @@ export const PlanScreen: React.FC<Props> = ({
                     padding: '8px',
                     borderRadius: '8px',
                     border: `1px solid ${bulkMode === 'keep_history' ? COLORS.primary : COLORS.border}`,
-                    backgroundColor: bulkMode === 'keep_history' ? '#F0F9FF' : '#FFFFFF',
+                    backgroundColor: bulkMode === 'keep_history' ? 'var(--bg-f0f9ff)' : 'var(--bg-ffffff)',
                     fontSize: '12px',
                     cursor: 'pointer',
                   }}
@@ -548,7 +570,7 @@ export const PlanScreen: React.FC<Props> = ({
                     padding: '8px',
                     borderRadius: '8px',
                     border: `1px solid ${bulkMode === 'wipe' ? COLORS.red : COLORS.border}`,
-                    backgroundColor: bulkMode === 'wipe' ? '#FEF2F2' : '#FFFFFF',
+                    backgroundColor: bulkMode === 'wipe' ? 'var(--bg-fef2f2)' : 'var(--bg-ffffff)',
                     fontSize: '12px',
                     cursor: 'pointer',
                   }}
@@ -592,8 +614,8 @@ export const PlanScreen: React.FC<Props> = ({
                 onClick={() => setShowBulkResetModal(false)}
                 style={{
                   padding: '11px 16px',
-                  backgroundColor: '#E2E8F0',
-                  color: '#334155',
+                  backgroundColor: 'var(--bg-e2e8f0)',
+                  color: 'var(--fg-334155)',
                   borderRadius: '10px',
                   fontSize: '13px',
                   fontWeight: '700',

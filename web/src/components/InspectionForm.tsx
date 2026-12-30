@@ -31,9 +31,11 @@ interface Props {
   onCancel: () => void;
 }
 
-const draftKey = (facilityId: string) => `inspection_draft_${facilityId}`;
+const draftKey = (facilityId: string, followup: boolean) => `inspection_draft_${facilityId}${followup ? '_followup' : ''}`;
 
 export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCancel }) => {
+  // opened on a place that is already inspected = a follow-up visit
+  const [followup] = useState(facility.status === 'completed');
   const newSample = (n: number): SampleItem => ({
     id: String(Date.now() + Math.random()),
     code: `${facility.facility_code}-S${n}`,
@@ -55,7 +57,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
   const [visitDate, setVisitDate] = useState(todayYmd());
   const [notes, setNotes] = useState('');
   const [gps, setGps] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
-  const noGps = NO_GPS_CENTERS.includes(facility.center);
+  const noGps = NO_GPS_CENTERS.includes(facility.center) || user.home_center === 'منوف';
   const [signature, setSignature] = useState('');
   const [showSigPad, setShowSigPad] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -71,7 +73,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
   // Load draft from localStorage
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(draftKey(facility.id));
+      const raw = localStorage.getItem(draftKey(facility.id, followup));
       if (raw) {
         const d = JSON.parse(raw);
         if (d.outcome) setOutcome(d.outcome);
@@ -101,7 +103,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
     const timer = setTimeout(() => {
       try {
         localStorage.setItem(
-          draftKey(facility.id),
+          draftKey(facility.id, followup),
           JSON.stringify({
             outcome,
             samples,
@@ -207,6 +209,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
     setSubmitting(true);
     try {
       const payload = {
+        followup,
         visit_outcome: outcome,
         samples: validSamples,
         compliance: isInspected ? compliance : {},
@@ -223,7 +226,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
 
       const clearDraft = () => {
         try {
-          localStorage.removeItem(draftKey(facility.id));
+          localStorage.removeItem(draftKey(facility.id, followup));
         } catch {
           // ignore
         }
@@ -298,7 +301,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
           رجوع
         </button>
         <h2 style={{ fontSize: '16px', fontWeight: '800', color: COLORS.ink }}>
-          نموذج المعاينة الميدانية
+          {followup ? 'زيارة متابعة' : 'نموذج المعاينة الميدانية'}
         </h2>
         <div style={{ width: '40px' }} />
       </div>
@@ -360,7 +363,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
           </div>
           {!isInspected && (
             <div style={{ fontSize: '12px', color: COLORS.muted, marginTop: '8px' }}>
-              اكتب سبب عدم إتمام المعاينة في الملاحظات بالأسفل. سيتم قفل المكان كزيارة غير مكتملة ويمكن للأدمن إعادة فتحه.
+              اكتب سبب عدم إتمام المعاينة في الملاحظات بالأسفل. {followup ? 'هتتسجل كزيارة متابعة.' : 'سيتم قفل المكان كزيارة غير مكتملة ويمكن للأدمن إعادة فتحه.'}
             </div>
           )}
         </div>
@@ -473,7 +476,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
                     borderRadius: '8px',
                     border: `1px solid ${COLORS.border}`,
                     marginBottom: '8px',
-                    backgroundColor: '#FFF',
+                    backgroundColor: 'var(--bg-ffffff)',
                   }}
                 />
 
@@ -499,7 +502,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
                     borderRadius: '8px',
                     border: `1px solid ${COLORS.border}`,
                     marginBottom: '8px',
-                    backgroundColor: '#FFF',
+                    backgroundColor: 'var(--bg-ffffff)',
                   }}
                 />
 
@@ -521,7 +524,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
                         padding: '10px 4px',
                         borderRadius: '8px',
                         border: `1px solid ${COLORS.border}`,
-                        backgroundColor: '#FFF',
+                        backgroundColor: 'var(--bg-ffffff)',
                         textAlign: 'center',
                         fontSize: '14px',
                       }}
@@ -548,7 +551,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
                         padding: '10px 4px',
                         borderRadius: '8px',
                         border: `1px solid ${COLORS.border}`,
-                        backgroundColor: '#FFF',
+                        backgroundColor: 'var(--bg-ffffff)',
                         textAlign: 'center',
                         fontSize: '14px',
                       }}
@@ -573,7 +576,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
                         padding: '10px 4px',
                         borderRadius: '8px',
                         border: `1px solid ${COLORS.border}`,
-                        backgroundColor: '#FFF',
+                        backgroundColor: 'var(--bg-ffffff)',
                         textAlign: 'center',
                         fontSize: '14px',
                       }}
@@ -621,7 +624,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
                   ] as [ComplianceAnswer, string][]).map(([ans, label]) => {
                     const active = compliance[item.key] === ans;
                     const isBad = ans === item.badAnswer;
-                    const bg = active ? (isBad ? COLORS.red : ans === 'na' ? COLORS.muted : COLORS.green) : '#FFF';
+                    const bg = active ? (isBad ? COLORS.red : ans === 'na' ? COLORS.muted : COLORS.green) : 'var(--bg-ffffff)';
                     const color = active ? '#FFF' : COLORS.muted;
                     return (
                       <button
@@ -768,7 +771,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
               color: COLORS.primary,
               fontWeight: '700',
               fontSize: '13px',
-              backgroundColor: '#EFF6FF',
+              backgroundColor: 'var(--bg-eff6ff)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -808,7 +811,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
               color: signature ? COLORS.green : COLORS.primary,
               fontWeight: '700',
               fontSize: '13px',
-              backgroundColor: signature ? COLORS.greenSoft : '#EFF6FF',
+              backgroundColor: signature ? COLORS.greenSoft : 'var(--bg-eff6ff)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -842,7 +845,7 @@ export const InspectionForm: React.FC<Props> = ({ user, facility, onDone, onCanc
             }}
           >
             <CheckCircleIcon size={20} color="#FFFFFF" />
-            <span>{submitting ? 'جارٍ الحفظ...' : 'تأكيد "تم" وقفل المكان'}</span>
+            <span>{submitting ? 'جارٍ الحفظ...' : followup ? 'حفظ زيارة المتابعة' : 'تأكيد "تم" وقفل المكان'}</span>
           </button>
 
           <button

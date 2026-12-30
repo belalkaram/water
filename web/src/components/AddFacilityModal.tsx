@@ -21,7 +21,7 @@ const inputStyle: React.CSSProperties = {
   minHeight: '40px',
   borderRadius: '10px',
   border: `1px solid ${COLORS.border}`,
-  backgroundColor: '#FFFFFF',
+  backgroundColor: 'var(--bg-ffffff)',
   fontSize: '13px',
 };
 
@@ -132,7 +132,7 @@ export const AddFacilityModal: React.FC<Props> = ({ user, planId, defaultCenter,
     >
       <div
         style={{
-          backgroundColor: '#FFFFFF',
+          backgroundColor: 'var(--bg-ffffff)',
           borderRadius: '16px',
           padding: '18px',
           width: '100%',
@@ -157,7 +157,7 @@ export const AddFacilityModal: React.FC<Props> = ({ user, planId, defaultCenter,
         </div>
 
         {centers.length === 0 ? (
-          <div style={{ fontSize: '13px', color: '#B45309', backgroundColor: '#FEF3C7', padding: '10px', borderRadius: '8px' }}>
+          <div style={{ fontSize: '13px', color: 'var(--fg-b45309)', backgroundColor: 'var(--bg-fef3c7)', padding: '10px', borderRadius: '8px' }}>
             لا توجد مدن مخصصة لك — اطلب من الأدمن تخصيص مدينة لحسابك أولاً.
           </div>
         ) : (
@@ -257,7 +257,7 @@ export const AddFacilityModal: React.FC<Props> = ({ user, planId, defaultCenter,
             </Field>
 
             {error && (
-              <div style={{ fontSize: '12px', color: '#DC2626', backgroundColor: '#FEE2E2', padding: '8px 10px', borderRadius: '8px' }}>
+              <div style={{ fontSize: '12px', color: '#DC2626', backgroundColor: 'var(--bg-fee2e2)', padding: '8px 10px', borderRadius: '8px' }}>
                 {error}
               </div>
             )}
@@ -286,8 +286,8 @@ export const AddFacilityModal: React.FC<Props> = ({ user, planId, defaultCenter,
                 onClick={onClose}
                 style={{
                   padding: '11px 16px',
-                  backgroundColor: '#E2E8F0',
-                  color: '#334155',
+                  backgroundColor: 'var(--bg-e2e8f0)',
+                  color: 'var(--fg-334155)',
                   border: 'none',
                   borderRadius: '10px',
                   fontSize: '13px',

@@ -205,7 +205,9 @@ async function initDb() {
   await p.query(`UPDATE plans SET plan_month = '2026-11' WHERE plan_month IS NULL AND month_label = 'خطة نوفمبر 2026'`);
   await p.query(`ALTER TABLE establishments ADD COLUMN IF NOT EXISTS baseline_visit_date TEXT DEFAULT ''`);
   await p.query(`ALTER TABLE establishments ADD COLUMN IF NOT EXISTS reinspect_flag INTEGER NOT NULL DEFAULT 0`);
-  await p.query(`UPDATE establishments SET baseline_visit_date = last_visit_date WHERE COALESCE(baseline_visit_date, '') = ''`);
+  // only for places never inspected in the app: otherwise the app's own date would pose as the sheet's
+  await p.query(`UPDATE establishments SET baseline_visit_date = last_visit_date WHERE COALESCE(baseline_visit_date, '') = ''
+    AND NOT EXISTS (SELECT 1 FROM inspections i JOIN facilities f ON f.id = i.facility_id WHERE f.facility_code = establishments.facility_code)`);
   await p.query(`ALTER TABLE activity_feed ADD COLUMN IF NOT EXISTS inspection_id TEXT`);
   await p.query(`ALTER TABLE activity_feed DROP CONSTRAINT IF EXISTS activity_feed_action_check`);
   await p.query(`ALTER TABLE inspections ADD COLUMN IF NOT EXISTS reject_reason TEXT DEFAULT ''`);
@@ -213,6 +215,9 @@ async function initDb() {
   await p.query(`ALTER TABLE inspections ADD COLUMN IF NOT EXISTS visit_date TEXT DEFAULT ''`);
   await p.query(`UPDATE inspections SET visit_date = SUBSTRING(created_at, 1, 10) WHERE COALESCE(visit_date, '') = ''`);
   await p.query(`ALTER TABLE facilities ADD COLUMN IF NOT EXISTS carried_from TEXT DEFAULT ''`);
+  // v3: follow-up visits + the admin's conformity decision per sample
+  await p.query(`ALTER TABLE inspections ADD COLUMN IF NOT EXISTS is_followup INTEGER NOT NULL DEFAULT 0`);
+  await p.query(`ALTER TABLE inspections ADD COLUMN IF NOT EXISTS review_json TEXT DEFAULT '{}'`);
   await p.query(`CREATE INDEX IF NOT EXISTS idx_fac_code ON facilities(facility_code)`);
   // التسلسل اليدوي للمنشآت المضافة من التطبيق
   await p.query(`ALTER TABLE establishments ADD COLUMN IF NOT EXISTS serial_no INTEGER`);

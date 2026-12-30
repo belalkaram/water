@@ -53,6 +53,8 @@ export interface Inspection {
   representative_phone?: string;
   /** يوم المعاينة وسحب العينة كما كتبه الموظف (YYYY-MM-DD) */
   visit_date?: string;
+  /** 1 = زيارة متابعة لمنشأة متعاينة */
+  is_followup?: number;
 }
 
 export interface FacilityHistory {
@@ -87,6 +89,10 @@ export interface Facility {
   carried_from?: string;
   last_visit_date?: string;
   inspection?: Inspection | null;
+  /** زيارات المتابعة: اللي قبل آخر زيارة */
+  earlier_inspections?: Inspection[];
+  /** أول مرة المنشأة تتعاين */
+  first_visit?: boolean;
   /** بيانات السجل الدائم (نفس أعمدة شيت الإكسيل) */
   registry?: { owner: string; phone: string; water_qty: string; treatment_unit: string; status_raw: string } | null;
   /** المعاينة اتحفظت على التليفون (من غير نت) ولسه ما اترفعتش */
@@ -121,8 +127,28 @@ export interface ActivityItem {
     | 'reset_reopen' | 'reset_wipe' | 'bulk_reset' | 'facility_created' | 'facility_updated' | 'facility_deleted';
   /** «completed» entries only: how the visit ended */
   visit_outcome?: 'inspected' | 'closed' | 'refused' | 'not_found' | 'other' | null;
+  is_followup?: number | null;
+  first_visit?: boolean;
   summary: string;
   created_at: string;
+}
+
+export type ConformityVerdict = 'conforming' | 'non_conforming';
+
+/** معاينة محتاجة قرار مطابقة من الأدمن */
+export interface ConformityItem {
+  id: string;
+  facility_id: string;
+  facility_name: string;
+  facility_code: string;
+  center: string;
+  month_label: string;
+  worker_name: string;
+  visit_date: string;
+  created_at: string;
+  violation_level: ViolationLevel;
+  notes: string;
+  samples: (SampleItem & { reasons: string[]; review: { verdict: ConformityVerdict; by: string; at: string } | null })[];
 }
 
 export interface PlanStats {
