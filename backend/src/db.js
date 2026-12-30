@@ -1,6 +1,7 @@
 require('dotenv').config();
 const { Pool } = require('pg');
 const { v4: uuidv4 } = require('uuid');
+const { tagSql, installAuditLog } = require('./utils/auditLog');
 
 let pool = null;
 
@@ -23,7 +24,7 @@ function getPool() {
 
 // Execute a query and return all rows
 async function queryAll(sql, params = []) {
-  const pgSql = toPgPlaceholders(sql);
+  const pgSql = tagSql(toPgPlaceholders(sql));
   const { rows } = await getPool().query(pgSql, params);
   return rows;
 }
@@ -36,7 +37,7 @@ async function queryOne(sql, params = []) {
 
 // Execute a statement (INSERT / UPDATE / DELETE)
 async function run(sql, params = []) {
-  const pgSql = toPgPlaceholders(sql);
+  const pgSql = tagSql(toPgPlaceholders(sql));
   await getPool().query(pgSql, params);
 }
 
@@ -47,7 +48,7 @@ async function transaction(fn) {
     await client.query('BEGIN');
     // Provide scoped helpers that use the same client
     const clientQueryAll = async (sql, params = []) => {
-      const { rows } = await client.query(toPgPlaceholders(sql), params);
+      const { rows } = await client.query(tagSql(toPgPlaceholders(sql)), params);
       return rows;
     };
     const clientQueryOne = async (sql, params = []) => {
@@ -55,7 +56,7 @@ async function transaction(fn) {
       return rows.length > 0 ? rows[0] : null;
     };
     const clientRun = async (sql, params = []) => {
-      await client.query(toPgPlaceholders(sql), params);
+      await client.query(tagSql(toPgPlaceholders(sql)), params);
     };
     const result = await fn({ queryAll: clientQueryAll, queryOne: clientQueryOne, run: clientRun });
     await client.query('COMMIT');
@@ -268,6 +269,9 @@ async function initDb() {
     }
     console.log('✅ Seeded default users (admin + 3 workers)');
   }
+
+  // last, so that startup migrations don't fill the history
+  await installAuditLog(p);
 
   return p;
 }

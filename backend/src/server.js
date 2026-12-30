@@ -19,6 +19,7 @@ const { visitMonthRow } = require('./utils/visitMonthRow');
 const { firstVisitCodes } = require('./utils/firstVisit');
 const { reviewInspection } = require('./utils/conformity');
 const { CLOSED_FOR_GOOD, closeForGood, reopen } = require('./utils/closure');
+const { trackRequest, setRequestUser } = require('./utils/auditLog');
 const { CODE_PREFIXES, lastCodeNumber, codeError } = require('./utils/facilityCode');
 const { buildPlanReport, buildPlanWorkbook, buildEstablishmentsWorkbook, reportFileName } = require('./utils/planExport');
 
@@ -45,6 +46,8 @@ app.use(cors({
 }));
 
 app.use(express.json({ limit: '15mb' }));
+// after the body parser, so the request's context reaches the handlers
+app.use(trackRequest);
 
 // DB initialization helpers & middleware (runs before any routes)
 let dbReady = false;
@@ -114,6 +117,7 @@ async function authMiddleware(req, res, next) {
     );
     if (!user) return res.status(401).json(SESSION_ENDED);
     req.user = user;
+    setRequestUser(user);
     next();
   } catch (err) {
     next(err);
@@ -132,6 +136,7 @@ async function offlineSyncAuth(req, res, next) {
     );
     if (!user) return res.status(401).json(SESSION_ENDED);
     req.user = user;
+    setRequestUser(user);
     next();
   } catch (err) {
     next(err);
