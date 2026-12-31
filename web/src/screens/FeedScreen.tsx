@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FeedItemSkeleton, SkeletonList } from '../components/Skeleton';
 import { COLORS } from '../theme';
-import type { ActivityItem, MonthlyPlan } from '../types';
+import type { ActivityItem, AddedEstablishment, MonthlyPlan } from '../types';
 import { api } from '../api';
 import { FilterBar } from '../components/FilterBar';
 import { BottomSheet } from '../components/BottomSheet';
@@ -208,6 +208,21 @@ function renderActionBadge(kind: ActivityKind) {
   }
 }
 
+// The «منشآت جديدة» months: December 2026 (the owner's data reset) up to the current month, newest first
+const FIRST_MONTH = '2026-12';
+function addedMonths() {
+  const months: { value: string; label: string }[] = [];
+  const now = new Date();
+  const [y, m] = FIRST_MONTH.split('-').map(Number);
+  for (let d = new Date(y, m - 1, 1, 12); d <= now || months.length === 0; d.setMonth(d.getMonth() + 1)) {
+    months.unshift({
+      value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+      label: d.toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' }),
+    });
+  }
+  return months;
+}
+
 const choiceStyle: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start', textAlign: 'right',
   padding: '12px', borderRadius: '12px', backgroundColor: 'transparent', fontSize: '13px',
@@ -283,16 +298,37 @@ export const FeedScreen: React.FC<Props> = ({
   );
   const [centerFilter, setCenterFilter] = usePersistedState<string>(`filters_feed_center_${userId}`, 'الكل');
 
+  // «منشآت جديدة»: picking a month shows the establishments added in it instead of the plan's log
+  const [addedMonth, setAddedMonth] = useState('');
+  const [added, setAdded] = useState<AddedEstablishment[]>([]);
+  const [addedState, setAddedState] = useState<'loading' | 'ready' | string>('ready');
+  useEffect(() => {
+    if (!addedMonth) return;
+    let stale = false;
+    setAdded([]);
+    setAddedState('loading');
+    api.getAddedEstablishments(addedMonth)
+      .then((res) => { if (!stale) { setAdded(res.establishments); setAddedState('ready'); } })
+      .catch((err) => { if (!stale) setAddedState('تعذر تحميل المنشآت الجديدة: ' + err.message); });
+    return () => { stale = true; };
+  }, [addedMonth, feed]); // feed changes on «تحديث»
+
+  const shownAdded = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return added.filter((e) => (centerFilter === 'الكل' || e.center === centerFilter)
+      && (!q || [e.name, e.facility_code, e.added_by, e.center, e.address].some((v) => v && v.toLowerCase().includes(q))));
+  }, [added, searchQuery, centerFilter]);
+
   // Dynamically extract unique centers present in the feed
   const uniqueCenters = useMemo(() => {
     const centers = new Set<string>();
-    feed.forEach((item) => {
+    (addedMonth ? added : feed).forEach((item) => {
       if (item.center && item.center.trim()) {
         centers.add(item.center.trim());
       }
     });
     return Array.from(centers).sort();
-  }, [feed]);
+  }, [feed, added, addedMonth]);
 
   // City + search first, so the count beside each activity kind matches what picking it will show
   const scopedFeed = useMemo(() => {
@@ -356,12 +392,12 @@ export const FeedScreen: React.FC<Props> = ({
               borderRadius: '10px',
             }}
           >
-            {filteredFeed.length}
+            {addedMonth ? shownAdded.length : filteredFeed.length}
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        {isAdmin && feed.length > 0 && (
+        {isAdmin && !addedMonth && feed.length > 0 && (
           <button
             type="button"
             onClick={clearPlanFeed}
@@ -420,7 +456,7 @@ export const FeedScreen: React.FC<Props> = ({
       >
         <FilterBar
           dropdowns={[
-            ...(plans.length > 0
+            ...(plans.length > 0 && !addedMonth
               ? [{
                   key: 'plan',
                   label: 'الخطة',
@@ -436,11 +472,19 @@ export const FeedScreen: React.FC<Props> = ({
               onChange: setCenterFilter,
               defaultValue: 'الكل',
               options: [
-                { value: 'الكل', label: 'كل المدن', badge: feed.length },
-                ...uniqueCenters.map((c) => ({ value: c, label: c, badge: feed.filter((i) => i.center === c).length })),
+                { value: 'الكل', label: 'كل المدن', badge: (addedMonth ? added : feed).length },
+                ...uniqueCenters.map((c) => ({ value: c, label: c, badge: (addedMonth ? added : feed).filter((i) => i.center === c).length })),
               ],
             },
             {
+              key: 'added',
+              label: 'منشآت جديدة',
+              value: addedMonth,
+              onChange: setAddedMonth,
+              defaultValue: '',
+              options: [{ value: '', label: 'لا' }, ...addedMonths()],
+            },
+            ...(addedMonth ? [] : [{
               key: 'kind',
               label: 'النشاط',
               value: kindFilter,
@@ -450,15 +494,43 @@ export const FeedScreen: React.FC<Props> = ({
                 { value: 'all', label: 'كل النشاط', badge: scopedFeed.length },
                 ...ACTIVITY_KINDS.map((k) => ({ value: k.key, label: k.label, badge: kindCounts[k.key] || 0 })),
               ],
-            },
+            }]),
           ]}
           search={{ value: searchQuery, onChange: setSearchQuery, placeholder: 'ابحث باسم الموظف، المنشأة، أو الملاحظة...' }}
-          resultText={hasActiveFilters ? `عرض ${filteredFeed.length} من ${feed.length} نشاط` : undefined}
+          resultText={addedMonth ? `${shownAdded.length} منشأة جديدة` : hasActiveFilters ? `عرض ${filteredFeed.length} من ${feed.length} نشاط` : undefined}
         />
       </div>
 
       {/* Feed List or Empty State */}
-      {loading ? (
+      {addedMonth ? (
+        addedState !== 'ready' || shownAdded.length === 0 ? (
+          addedState === 'loading' ? (
+            <SkeletonList count={4}><FeedItemSkeleton /></SkeletonList>
+          ) : (
+            <div style={{ textAlign: 'center', padding: '50px 20px', color: COLORS.muted, fontSize: '14px' }}>
+              {addedState !== 'ready' ? addedState : added.length === 0 ? 'لم تتم إضافة منشآت جديدة في هذا الشهر.' : 'لا توجد منشآت مطابقة للبحث أو المدينة.'}
+            </div>
+          )
+        ) : (
+          shownAdded.map((e) => (
+            <div
+              key={e.id}
+              style={{ backgroundColor: COLORS.surface, borderRadius: '14px', padding: '12px 14px', border: `1px solid ${COLORS.border}`, display: 'flex', flexDirection: 'column', gap: '6px' }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '14px', fontWeight: '800', color: COLORS.ink }}>{e.name}</span>
+                <span style={{ fontSize: '12px', fontWeight: '800', color: COLORS.primary, direction: 'ltr' }}>{e.facility_code}</span>
+              </div>
+              <span style={{ fontSize: '12px', color: COLORS.muted }}>
+                {[e.center, e.address, e.activity_type].filter(Boolean).join(' • ')}
+              </span>
+              <span style={{ fontSize: '11px', color: COLORS.muted }}>
+                أضافها {e.added_by} — {new Date(e.created_at).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' })}
+              </span>
+            </div>
+          ))
+        )
+      ) : loading ? (
         <SkeletonList count={6}><FeedItemSkeleton /></SkeletonList>
       ) : feed.length === 0 ? (
         <div

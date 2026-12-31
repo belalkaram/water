@@ -219,3 +219,14 @@ export interface Establishment {
   /** صناعي / آدمي / صناعي وآدمي (from the Excel sheet) */
   discharge_type?: string;
 }
+
+export interface AddedEstablishment {
+  id: string;
+  facility_code: string;
+  name: string;
+  address: string;
+  center: string;
+  activity_type: string;
+  added_by: string;
+  created_at: string;
+}

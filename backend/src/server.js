@@ -1272,6 +1272,25 @@ app.patch('/api/establishments/:code/closure', authMiddleware, adminOnly, async 
   } catch (err) { next(err); }
 });
 
+// Establishments added by hand from the app in one month (Egypt time), for the activity log.
+// Read from the registry, so it still works after the log is cleared and whichever plan it was added to.
+app.get('/api/establishments/added', authMiddleware, async (req, res, next) => {
+  try {
+    const month = String(req.query.month || '');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'صيغة الشهر غير صحيحة' });
+    const scope = centerScope(req.user);
+    const rows = await queryAll(
+      `SELECT id, facility_code, name, address, center, activity_type, source_file, created_at
+       FROM establishments WHERE source_file LIKE 'أضافها %'${scope.sql} ORDER BY created_at DESC`,
+      scope.params
+    );
+    const establishments = rows
+      .filter((r) => currentYm(new Date(r.created_at)) === month)
+      .map(({ source_file, ...r }) => ({ ...r, added_by: source_file.replace(/^أضافها /, '') }));
+    res.json({ establishments });
+  } catch (err) { next(err); }
+});
+
 // The whole registry as one styled Excel sheet (active + closed, with a status column)
 app.get('/api/establishments/export.xlsx', authFromQuery, authMiddleware, async (req, res, next) => {
   try {

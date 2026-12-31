@@ -1,6 +1,6 @@
 import { saveAuthForWorker } from './offline/sync';
 import { fileNameFromDisposition } from './utils/fileDelivery';
-import type { ActivityItem, ConformityItem, ConformityVerdict, Establishment, ConflictItem, Facility, MonthlyPlan, NewFacilityInput, PlanReport, PlanStats, User } from './types';
+import type { ActivityItem, AddedEstablishment, ConformityItem, ConformityVerdict, Establishment, ConflictItem, Facility, MonthlyPlan, NewFacilityInput, PlanReport, PlanStats, User } from './types';
 
 // Trailing slashes are stripped: «https://host/» + «/api/...» would give «//api», which Vercel
 // answers with a redirect — and browsers refuse redirects on CORS preflight requests.
@@ -260,6 +260,10 @@ export const api = {
   /** Admin: mark «مغلق نهائياً» (leaves the plans), or bring it back */
   setClosure: (code: string, closed: boolean): Promise<{ removed_from_plans: number; is_active: boolean; status_raw: string }> =>
     request(`/api/establishments/${encodeURIComponent(code)}/closure`, { method: 'PATCH', body: JSON.stringify({ closed }) }),
+
+  /** Establishments added from the app in one month (YYYY-MM) */
+  getAddedEstablishments: (month: string): Promise<{ establishments: AddedEstablishment[] }> =>
+    request(`/api/establishments/added?month=${month}`, { method: 'GET' }),
 
   /** Download link: the whole establishments registry as a styled Excel sheet */
   establishmentsExportUrl: () => {
